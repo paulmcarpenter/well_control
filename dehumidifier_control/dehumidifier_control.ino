@@ -21,6 +21,7 @@ void setup() {
   }
 
   printf("Hello from the Arduino\n");
+  show_canvas(123, 1);
 
   pinMode(led, OUTPUT);      // set the LED pin mode
   String fv = WiFi.firmwareVersion();
@@ -65,6 +66,117 @@ void printWifiStatus() {
   Serial.println(ip);
 }
 
+byte zero[6][4] = {
+  { 0, 0, 0, 0 },
+  { 0, 0, 1, 0 },
+  { 0, 1, 0, 1 },
+  { 0, 1, 0, 1 },
+  { 0, 1, 0, 1 },
+  { 0, 0, 1, 0 }
+};
+
+byte one[6][4] = {
+  { 0, 0, 0, 0 },
+  { 0, 0, 1, 0 },
+  { 0, 1, 1, 0 },
+  { 0, 0, 1, 0 },
+  { 0, 0, 1, 0 },
+  { 0, 1, 1, 1 }
+};
+
+byte two[6][4] = {
+  { 0, 0, 0, 0 },
+  { 0, 1, 1, 0 },
+  { 0, 0, 0, 1 },
+  { 0, 0, 1, 0 },
+  { 0, 1, 0, 0 },
+  { 0, 1, 1, 1 }
+};
+
+byte three[6][4] = {
+  { 0, 0, 0, 0 },
+  { 0, 1, 1, 0 },
+  { 0, 0, 0, 1 },
+  { 0, 0, 1, 0 },
+  { 0, 0, 0, 1 },
+  { 0, 1, 1, 0 }
+};
+
+byte four[6][4] = {
+  { 0, 0, 0, 0 },
+  { 0, 1, 0, 1 },
+  { 0, 1, 0, 1 },
+  { 0, 1, 1, 1 },
+  { 0, 0, 0, 1 },
+  { 0, 0, 0, 1 }
+};
+
+byte five[6][4] = {
+  { 0, 0, 0, 0 },
+  { 0, 1, 1, 1 },
+  { 0, 1, 0, 0 },
+  { 0, 1, 1, 0 },
+  { 0, 0, 0, 1 },
+  { 0, 1, 1, 0 }
+};
+
+byte six[6][4] = {
+  { 0, 0, 0, 0 },
+  { 0, 0, 1, 1 },
+  { 0, 1, 0, 0 },
+  { 0, 1, 1, 0 },
+  { 0, 1, 0, 1 },
+  { 0, 0, 1, 0 }
+};
+
+byte seven[6][4] = {
+  { 0, 0, 0, 0 },
+  { 0, 1, 1, 1 },
+  { 0, 0, 0, 1 },
+  { 0, 0, 1, 0 },
+  { 0, 0, 1, 0 },
+  { 0, 0, 1, 0 }
+};
+
+byte eight[6][4] = {
+  { 0, 0, 0, 0 },
+  { 0, 0, 1, 0 },
+  { 0, 1, 0, 1 },
+  { 0, 0, 1, 0 },
+  { 0, 1, 0, 1 },
+  { 0, 0, 1, 0 }
+};
+
+byte nine[6][4] = {
+  { 0, 0, 0, 0 },
+  { 0, 0, 1, 0 },
+  { 0, 1, 0, 1 },
+  { 0, 0, 1, 1 },
+  { 0, 0, 0, 1 },
+  { 0, 0, 0, 1 }
+};
+
+byte dot[6][4] = {
+  { 0, 0, 0, 0 },
+  { 0, 0, 0, 0 },
+  { 0, 0, 0, 0 },
+  { 0, 0, 0, 0 },
+  { 0, 0, 0, 0 },
+  { 0, 0, 0, 1 }
+};
+
+
+byte empty[6][4] = {
+  { 0, 0, 0, 0 },
+  { 0, 0, 0, 0 },
+  { 0, 0, 0, 0 },
+  { 0, 0, 0, 0 },
+  { 0, 0, 0, 0 },
+  { 0, 0, 0, 0 }
+};
+
+byte (*numbers[12])[6][4] = {&zero, &one, &two, &three, &four, &five, &six, &seven, &eight, &nine, &empty, &dot};
+
 
 byte heart[8][12] = {
   { 0, 0, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0 },
@@ -89,6 +201,18 @@ byte happy[8][12] = {
   { 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0 }
 };
 
+
+byte canvas[8][12] = {
+  { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 },
+  { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 },
+  { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 },
+  { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 },
+  { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 },
+  { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 },
+  { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 },
+  { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 }
+};
+
 /*
 void loop() {
   // put your main code here, to run repeatedly:
@@ -100,7 +224,54 @@ void loop() {
 }
 */
 
+void fill_digit(int digit, int pos_x, int pos_y)
+{
+  int x, y;
+  for(y=0; y<6; y++) {
+    for(x=0; x<4; x++) {
+        canvas[7-(x + 4*pos_x)][y + 6 * pos_y] = (*numbers[digit])[y][x];
+    }
+  }
+}
+
+void show_canvas(int number, int with_dot)
+{
+  int a = number / 100;
+  int b = (number / 10) % 10;
+  int c = number % 10;
+
+  if (a == 0) {
+    a = 10; // space
+    if (b == 0) {
+      b = 10; // space
+    }
+  }
+  fill_digit(a, 0, 0);
+  fill_digit(b, 1, 0);
+  fill_digit(c, 0, 1);
+  fill_digit(with_dot + 10,      1, 1);
+  matrix.renderBitmap(canvas, 8, 12);
+}
+
+
+
+int counter = 0;
+int part = 0;
+int show_ip = 1;
+
 void loop() {
+
+  if (show_ip) {
+    if (counter == 0) {
+        counter = 100;
+
+        IPAddress ip = WiFi.localIP();
+        show_canvas(ip[part], part != 3);
+        part = (part + 1) % 4;
+    }
+    counter --;
+  }
+
   WiFiClient client = server.available();   // listen for incoming clients
 
   if (client) {                             // if you get a client,
@@ -122,9 +293,12 @@ void loop() {
             client.println();
 
             // the content of the HTTP response follows the header:
+
+            client.println("<html><body>");
             client.print("<p style=\"font-size:7vw;\">Click <a href=\"/H\">here</a> turn see a heart<br></p>");
-            client.print("<p style=\"font-size:7vw;\">Click <a href=\"/L\">here</a> turn sea a happy face<br></p>");
-            
+            client.print("<p style=\"font-size:7vw;\">Click <a href=\"/L\">here</a> turn see a happy face<br></p>");
+            client.println("</body></html>");
+
             // The HTTP response ends with another blank line:
             client.println();
             // break out of the while loop:
@@ -139,10 +313,12 @@ void loop() {
         // Check to see if the client request was "GET /H" or "GET /L":
         if (currentLine.endsWith("GET /H")) {
           matrix.renderBitmap(heart, 8, 12);
+          show_ip = 0;
           // digitalWrite(LED_BUILTIN, HIGH);               // GET /H turns the LED on
         }
         if (currentLine.endsWith("GET /L")) {
           matrix.renderBitmap(happy, 8, 12);
+          show_ip = 0;
          // digitalWrite(LED_BUILTIN, LOW);                // GET /L turns the LED off
         }
       }
@@ -152,6 +328,7 @@ void loop() {
     client.stop();
     Serial.println("client disconnected");
   }
+  delay(10);
 }
 
 
