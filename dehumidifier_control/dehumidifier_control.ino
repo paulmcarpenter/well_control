@@ -363,16 +363,53 @@ int show_disp = 1;
 #define LOG_LEN 88
 
 const char temp_log[LOG_LEN] = {
-  13,13,12,12,12,11,11,11,11,12,12,13,13,14,14,15,
-  15,16,17,18,19,20,21,22,23,24,25,26,26,27,27,26,
-  26,25,25,24,24,23,23,22,22,21,21,22,22,23,23,24,
-  //24,25,25,26,26,27,27,26,26,25,25,24,24,23,23,22,
-  22,21,21,20,20,19,19,18,18,17,17,16,16,15,15,14,
-  14,13,13,12,12,11,11,11,12,12,13,13,14,14,15,15,
-  16,16,17,17,18,18,19,19,
-  //20,20,21,21,22,22,23,23
-  //22,22,21,21,20,20,19,19,18,17,16,15,14,13,12,11
+  14,14,13,13,13,12,12,12,13,13,14,
+  14,15,16,17,18,19,20,21,22,23,24,
+  25,26,26,25,25,24,24,23,23,22,22,
+  23,24,25,26,26,25,24,23,22,21,20,
+  19,18,17,16,15,15,14,14,13,13,13,
+  14,15,16,17,18,19,20,21,22,23,24,
+  23,22,21,20,19,18,17,16,15,14,13,
+  13,12,12,12,13,13,13,14,14,14,14
 };
+
+const char humidity_log[88] = {
+  78,79,80,81,82,82,81,80,78,76,74,
+  72,70,68,65,62,60,58,55,52,50,48,
+  45,42,40,38,39,41,43,45,47,49,51,
+  48,45,42,40,39,41,44,47,50,53,56,
+  60,63,66,69,72,74,76,78,80,81,82,
+  80,78,75,72,69,66,63,60,57,55,53,
+  56,59,62,65,68,71,74,77,79,81,82,
+  82,81,80,79,78,78,77,77,78,78,79
+};
+
+void draw_data(int y_min, int y_max, const char *data, int x_skip, int *min_v, int*max_v)
+{
+ // get min and max temp
+  int min_y = 100;
+  int max_y = 0;
+  for(int x = 0; x<LOG_LEN; x ++)
+  {
+      int y = data[x];
+      if (y < min_y) {
+        min_y = y;
+      }
+      if (y > max_y) {
+        max_y = y;
+      }
+  }
+  *min_v = min_y;
+  *max_v = max_y;
+
+  if (min_y != max_y) {
+    float scale = (y_max - y_min) * 1.0 / (max_y - min_y);
+    for(int x = 0; x<LOG_LEN; x += x_skip) {
+      int y = temp_log[x];
+      u8g2.drawPixel(LOG_X_MIN + x, y_max - (int)((y-min_y)*scale) );
+    }
+  }
+}
 
 void draw_log(int y_min, int y_max)
 {
@@ -382,35 +419,29 @@ void draw_log(int y_min, int y_max)
      u8g2.drawPixel(LOG_X_MIN + x, y_min);
      u8g2.drawPixel(LOG_X_MIN + x, y_max);
   }
+    
 
-  // get min and max temp
-  int min_temp = 100;
-  int max_temp = 0;
-  for(int x = 0; x<LOG_LEN; x ++)
-  {
-      int y = temp_log[x];
-      if (y < min_temp) {
-        min_temp = y;
-      }
-      if (y > max_temp) {
-        max_temp = y;
-      }
-  }
-  if (min_temp != max_temp) {
-    float scale = (y_max - y_min) * 1.0 / (max_temp - min_temp);
-    for(int x = 0; x<LOG_LEN; x ++) {
-      int y = temp_log[x];
-      u8g2.drawPixel(LOG_X_MIN + x, y_max - (int)((y-min_temp)*scale) );
-    }
-  }
-
+  // Temperature log
+  int min_temp, max_temp;
+  draw_data(y_min, y_max, temp_log, 1, &min_temp, &max_temp);
+ 
   char buf[10];
   u8g2.setFont(u8g2_font_5x7_tf);
   sprintf(buf, "%dC", max_temp);
   u8g2.drawStr(1,y_min+3, buf);
   sprintf(buf, "%dC", min_temp);
-  u8g2.drawStr(1,y_max+3, buf);
 
+  #if 0
+  // Humidity log
+  int min_humidity, max_humidity;
+  draw_data(y_min, y_max, humidity_log, 2, &min_humidity, &max_humidity);
+ 
+  u8g2.setFont(u8g2_font_5x7_tf);
+  sprintf(buf, "%d%", max_humidity);
+  u8g2.drawStr(LOG_X_MIN + LOG_LEN+1, y_min+3, buf);
+  sprintf(buf, "%d%", min_humidity);
+  u8g2.drawStr(LOG_X_MIN + LOG_LEN+1,y_max+3, buf);
+#endif
 }
 
 void loop() {
