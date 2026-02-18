@@ -360,7 +360,7 @@ int show_ip = 1;
 int show_disp = 1;
 
 #define LOG_X_MIN 17
-#define LOG_LEN 98
+#define LOG_LEN 88
 
 const char temp_log[LOG_LEN] = {
   13,13,12,12,12,11,11,11,11,12,12,13,13,14,14,15,
@@ -369,7 +369,8 @@ const char temp_log[LOG_LEN] = {
   //24,25,25,26,26,27,27,26,26,25,25,24,24,23,23,22,
   22,21,21,20,20,19,19,18,18,17,17,16,16,15,15,14,
   14,13,13,12,12,11,11,11,12,12,13,13,14,14,15,15,
-  16,16,17,17,18,18,19,19,20,20,21,21,22,22,23,23
+  16,16,17,17,18,18,19,19,
+  //20,20,21,21,22,22,23,23
   //22,22,21,21,20,20,19,19,18,17,16,15,14,13,12,11
 };
 
@@ -406,9 +407,9 @@ void draw_log(int y_min, int y_max)
   char buf[10];
   u8g2.setFont(u8g2_font_5x7_tf);
   sprintf(buf, "%dC", max_temp);
-  u8g2.drawStr(1,y_min+7, buf);
+  u8g2.drawStr(1,y_min+3, buf);
   sprintf(buf, "%dC", min_temp);
-  u8g2.drawStr(1,y_max, buf);
+  u8g2.drawStr(1,y_max+3, buf);
 
 }
 
