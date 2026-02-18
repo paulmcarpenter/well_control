@@ -42,7 +42,7 @@ void setup() {
    // Initialize display
 
   Wire.begin();
-  Wire.setClock(100000);
+  Wire.setClock(50000);
 
   u8g2.begin();
   u8g2.sendF("c", 0xA7);  // invert black/white
@@ -508,9 +508,9 @@ void loop() {
     u8g2.setFont(u8g2_font_helvB14_tf);
     char buf[20];
     int temp_int = cc;
-    int temp_dec = 1;
+    int temp = 1;
     int humidity = 57;
-    sprintf(buf, "%d.%dC %d%%", temp_int, temp_dec, humidity);
+    sprintf(buf, "%d.%dC %d%%", temp/10, temp%10, humidity);
     u8g2.drawStr(10,23,buf);
     u8g2.setFont(u8g2_font_5x7_tf);
     u8g2.drawStr(1,63,"Out: 11.3C 37%");
