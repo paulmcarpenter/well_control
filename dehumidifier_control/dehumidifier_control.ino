@@ -312,8 +312,26 @@ const uint8_t icon_fan_on_16x16[] PROGMEM = {
   0b00000000, 0b00000000
 };
 
-const uint8_t icon_dehumidifier_on_16x16[] PROGMEM = {
+const uint8_t icon_fan_off_16x16[] PROGMEM = {
+  0b00000000, 0b11100000,
+  0b00000001, 0b00010000,
+  0b00000010, 0b00010000,
+  0b01100010, 0b00100000,
+  0b10010010, 0b01000000,
+  0b10001011, 0b10000000,
+  0b10000101, 0b01111000,
+  0b01000111, 0b10000100,
+  0b00111101, 0b01000010,
+  0b00000011, 0b10100010,
+  0b00000100, 0b10010010,
+  0b00001000, 0b10001100,
+  0b00010000, 0b10000000,
+  0b00010001, 0b00000000,
+  0b00001110, 0b00000000,
+  0b00000000, 0b00000000
+};
 
+const uint8_t icon_dehumidifier_on_16x16[] PROGMEM = {
   0b00000011, 0b11000000,
   0b00000011, 0b11000000,
   0b00000111, 0b11100000,
@@ -329,6 +347,25 @@ const uint8_t icon_dehumidifier_on_16x16[] PROGMEM = {
   0b00111111, 0b11111100,
   0b00011111, 0b11111000,
   0b00001111, 0b11110000,
+  0b00000111, 0b11100000
+};
+
+const uint8_t icon_dehumidifier_off_16x16[] PROGMEM = {
+  0b00000011, 0b11000000,
+  0b00000010, 0b01000000,
+  0b00000100, 0b00100000,
+  0b00000100, 0b00100000,
+  0b00001000, 0b00010000,
+  0b00001000, 0b00010000,
+  0b00010000, 0b00001000,
+  0b00100000, 0b00000100,
+  0b00100000, 0b00000100,
+  0b01000000, 0b00000010,
+  0b01000000, 0b00000010,
+  0b00100000, 0b00000100,
+  0b00100000, 0b00000100,
+  0b00010000, 0b00001000,
+  0b00001000, 0b00010000,
   0b00000111, 0b11100000
 };
 
@@ -358,9 +395,11 @@ int counter = 0;
 int part = 0;
 int show_ip = 1;
 int show_disp = 1;
+int on_fan = 1;
+int on_dehumidifier = 1;
 
-#define LOG_X_MIN 17
-#define LOG_LEN 88
+#define LOG_X_MIN 19
+#define LOG_LEN 72
 
 const char temp_log[LOG_LEN] = {
   14,14,13,13,13,12,12,12,13,13,14,
@@ -369,19 +408,21 @@ const char temp_log[LOG_LEN] = {
   23,24,25,26,26,25,24,23,22,21,20,
   19,18,17,16,15,15,14,14,13,13,13,
   14,15,16,17,18,19,20,21,22,23,24,
-  23,22,21,20,19,18,17,16,15,14,13,
-  13,12,12,12,13,13,13,14,14,14,14
+  23,22,21,20,19,18//,17,16,15,14,13,
+  //13,12,12
+  //12,13,13,13,14,14,14,14
 };
 
-const char humidity_log[88] = {
+const char humidity_log[LOG_LEN] = {
   78,79,80,81,82,82,81,80,78,76,74,
   72,70,68,65,62,60,58,55,52,50,48,
   45,42,40,38,39,41,43,45,47,49,51,
   48,45,42,40,39,41,44,47,50,53,56,
   60,63,66,69,72,74,76,78,80,81,82,
   80,78,75,72,69,66,63,60,57,55,53,
-  56,59,62,65,68,71,74,77,79,81,82,
-  82,81,80,79,78,78,77,77,78,78,79
+  56,59,62,65,68,71//,74,77,79,81,82,
+  //82,81,80
+  //79,78,78,77,77,78,78,79
 };
 
 void draw_data(int y_min, int y_max, const char *data, int x_skip, int *min_v, int*max_v)
@@ -405,7 +446,7 @@ void draw_data(int y_min, int y_max, const char *data, int x_skip, int *min_v, i
   if (min_y != max_y) {
     float scale = (y_max - y_min) * 1.0 / (max_y - min_y);
     for(int x = 0; x<LOG_LEN; x += x_skip) {
-      int y = temp_log[x];
+      int y = data[x];
       u8g2.drawPixel(LOG_X_MIN + x, y_max - (int)((y-min_y)*scale) );
     }
   }
@@ -414,12 +455,11 @@ void draw_data(int y_min, int y_max, const char *data, int x_skip, int *min_v, i
 void draw_log(int y_min, int y_max)
 {
   // top and bottom lines
-  for(int x = 0; x<LOG_LEN; x += 2)
+  /*for(int x = 0; x<LOG_LEN; x ++)
   {
      u8g2.drawPixel(LOG_X_MIN + x, y_min);
      u8g2.drawPixel(LOG_X_MIN + x, y_max);
-  }
-    
+  }*/
 
   // Temperature log
   int min_temp, max_temp;
@@ -428,19 +468,20 @@ void draw_log(int y_min, int y_max)
   char buf[10];
   u8g2.setFont(u8g2_font_5x7_tf);
   sprintf(buf, "%dC", max_temp);
-  u8g2.drawStr(1,y_min+3, buf);
+  u8g2.drawStr(LOG_X_MIN - 16,y_min+3, buf);
   sprintf(buf, "%dC", min_temp);
+  u8g2.drawStr(LOG_X_MIN - 16,y_max+3, buf);
 
-  #if 0
   // Humidity log
   int min_humidity, max_humidity;
   draw_data(y_min, y_max, humidity_log, 2, &min_humidity, &max_humidity);
  
+ #if 1
   u8g2.setFont(u8g2_font_5x7_tf);
-  sprintf(buf, "%d%", max_humidity);
+  sprintf(buf, "%d%%", max_humidity);
   u8g2.drawStr(LOG_X_MIN + LOG_LEN+1, y_min+3, buf);
-  sprintf(buf, "%d%", min_humidity);
-  u8g2.drawStr(LOG_X_MIN + LOG_LEN+1,y_max+3, buf);
+  sprintf(buf, "%d%%", min_humidity);
+  u8g2.drawStr(LOG_X_MIN + LOG_LEN+1, y_max+3, buf);
 #endif
 }
 
@@ -453,12 +494,12 @@ void loop() {
     u8g2.drawStr(10,23,"17.1C  57%");
     u8g2.setFont(u8g2_font_5x7_tf);
     u8g2.drawStr(1,63,"Out: 11.3C 37%");
-    draw_log(32, 45);
+    draw_log(30, 47);
     // u8g2.drawFrame(0,16,128,48);
 
     u8g2.drawBitmap(4, 2, 1, 8, icon_wifi_8x8);
-    u8g2.drawBitmap(110, 2, 2, 16, icon_fan_on_16x16);
-    u8g2.drawBitmap(110, 25, 2, 16, icon_dehumidifier_on_16x16);
+    u8g2.drawBitmap(110, 2, 2, 16, on_fan ? icon_fan_on_16x16 : icon_fan_off_16x16);
+    u8g2.drawBitmap(110, 25, 2, 16, on_dehumidifier ? icon_dehumidifier_on_16x16 : icon_dehumidifier_off_16x16);
     u8g2.drawBitmap(110, 48, 2, 16, icon_menu_16x16);
 
     u8g2.sendBuffer();
