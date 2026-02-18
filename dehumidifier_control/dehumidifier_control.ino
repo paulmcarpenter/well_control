@@ -280,6 +280,78 @@ void show_canvas(int number, int with_dot)
   matrix.renderBitmap(canvas, 8, 12);
 }
 
+const uint8_t icon_wifi_8x8[] PROGMEM = {
+
+  0b00000000,
+  0b01111111,
+  0b00000000,
+  0b00111110,
+  0b00000000,
+  0b00011100,
+  0b00000000,
+  0b00001000,
+  0b00000000
+};
+
+const uint8_t icon_fan_on_16x16[] PROGMEM = {
+  0b00000000, 0b11100000,
+  0b00000001, 0b11110000,
+  0b00000011, 0b11110000,
+  0b01100011, 0b11100000,
+  0b11110011, 0b11000000,
+  0b11111011, 0b10000000,
+  0b11111101, 0b01111000,
+  0b01111111, 0b11111100,
+  0b00111101, 0b01111110,
+  0b00000011, 0b10111110,
+  0b00000111, 0b10011110,
+  0b00001111, 0b10001100,
+  0b00011111, 0b10000000,
+  0b00011111, 0b00000000,
+  0b00001110, 0b00000000,
+  0b00000000, 0b00000000
+};
+
+const uint8_t icon_dehumidifier_on_16x16[] PROGMEM = {
+
+  0b00000011, 0b11000000,
+  0b00000011, 0b11000000,
+  0b00000111, 0b11100000,
+  0b00000111, 0b11100000,
+  0b00001111, 0b11110000,
+  0b00001111, 0b11110000,
+  0b00011111, 0b11111000,
+  0b00111111, 0b11111100,
+  0b00111111, 0b11111100,
+  0b01111111, 0b11111110,
+  0b01111111, 0b11111110,
+  0b00111111, 0b11111100,
+  0b00111111, 0b11111100,
+  0b00011111, 0b11111000,
+  0b00001111, 0b11110000,
+  0b00000111, 0b11100000
+};
+
+const uint8_t icon_menu_16x16[] PROGMEM = {
+
+  0b00000000, 0b00000000,
+  0b01100111, 0b11111100,
+  0b01100111, 0b11111100,
+  0b01100111, 0b11111100,
+  0b00000000, 0b00000000,
+  0b00000000, 0b00000000,
+  0b01100111, 0b11111100,
+  0b01100111, 0b11111100,
+  0b01100111, 0b11111100,
+  0b00000000, 0b00000000,
+  0b00000000, 0b00000000,
+  0b01100111, 0b11111100,
+  0b01100111, 0b11111100,
+  0b01100111, 0b11111100,
+  0b00000000, 0b00000000,
+  0b00000000, 0b00000000
+};
+
 
 
 int counter = 0;
@@ -287,30 +359,33 @@ int part = 0;
 int show_ip = 1;
 int show_disp = 1;
 
-const char temp_log[128] = {
+#define LOG_X_MIN 17
+#define LOG_LEN 98
+
+const char temp_log[LOG_LEN] = {
   13,13,12,12,12,11,11,11,11,12,12,13,13,14,14,15,
   15,16,17,18,19,20,21,22,23,24,25,26,26,27,27,26,
   26,25,25,24,24,23,23,22,22,21,21,22,22,23,23,24,
-  24,25,25,26,26,27,27,26,26,25,25,24,24,23,23,22,
+  //24,25,25,26,26,27,27,26,26,25,25,24,24,23,23,22,
   22,21,21,20,20,19,19,18,18,17,17,16,16,15,15,14,
   14,13,13,12,12,11,11,11,12,12,13,13,14,14,15,15,
-  16,16,17,17,18,18,19,19,20,20,21,21,22,22,23,23,
-  22,22,21,21,20,20,19,19,18,17,16,15,14,13,12,11
+  16,16,17,17,18,18,19,19,20,20,21,21,22,22,23,23
+  //22,22,21,21,20,20,19,19,18,17,16,15,14,13,12,11
 };
 
 void draw_log(int y_min, int y_max)
 {
   // top and bottom lines
-  for(int x = 0; x<128; x += 2)
+  for(int x = 0; x<LOG_LEN; x += 2)
   {
-     u8g2.drawPixel(x, y_min);
-     u8g2.drawPixel(x, y_max);
+     u8g2.drawPixel(LOG_X_MIN + x, y_min);
+     u8g2.drawPixel(LOG_X_MIN + x, y_max);
   }
 
   // get min and max temp
   int min_temp = 100;
   int max_temp = 0;
-  for(int x = 0; x<128; x ++)
+  for(int x = 0; x<LOG_LEN; x ++)
   {
       int y = temp_log[x];
       if (y < min_temp) {
@@ -322,11 +397,18 @@ void draw_log(int y_min, int y_max)
   }
   if (min_temp != max_temp) {
     float scale = (y_max - y_min) * 1.0 / (max_temp - min_temp);
-    for(int x = 0; x<128; x ++) {
+    for(int x = 0; x<LOG_LEN; x ++) {
       int y = temp_log[x];
-      u8g2.drawPixel(x, y_max - (int)((y-min_temp)*scale) );
+      u8g2.drawPixel(LOG_X_MIN + x, y_max - (int)((y-min_temp)*scale) );
     }
   }
+
+  char buf[10];
+  u8g2.setFont(u8g2_font_5x7_tf);
+  sprintf(buf, "%dC", max_temp);
+  u8g2.drawStr(1,y_min+7, buf);
+  sprintf(buf, "%dC", min_temp);
+  u8g2.drawStr(1,y_max, buf);
 
 }
 
@@ -335,14 +417,22 @@ void loop() {
   if (show_disp) {
     u8g2.clearBuffer();
     u8g2.sendF("c", 0xA7);  // invert black/white
-    u8g2.setFont(u8g2_font_helvB14_tf); //u8g2_font_6x10_tf);
-    u8g2.drawStr(10,30,"17.1C  57%");
+    u8g2.setFont(u8g2_font_helvB14_tf);
+    u8g2.drawStr(10,23,"17.1C  57%");
     u8g2.setFont(u8g2_font_5x7_tf);
     u8g2.drawStr(1,63,"Out: 11.3C 37%");
     draw_log(32, 45);
     // u8g2.drawFrame(0,16,128,48);
+
+    u8g2.drawBitmap(4, 2, 1, 8, icon_wifi_8x8);
+    u8g2.drawBitmap(110, 2, 2, 16, icon_fan_on_16x16);
+    u8g2.drawBitmap(110, 25, 2, 16, icon_dehumidifier_on_16x16);
+    u8g2.drawBitmap(110, 48, 2, 16, icon_menu_16x16);
+
     u8g2.sendBuffer();
     show_disp = 0;
+
+
   }
 
 #ifdef WIFI
