@@ -426,6 +426,7 @@ const char humidity_log[LOG_LEN] = {
   //79,78,78,77,77,78,78,79
 };
 
+
 void draw_data(int y_min, int y_max, const char *data, int x_skip, int *min_v, int*max_v)
 {
  // get min and max temp
@@ -446,9 +447,26 @@ void draw_data(int y_min, int y_max, const char *data, int x_skip, int *min_v, i
 
   if (min_y != max_y) {
     float scale = (y_max - y_min) * 1.0 / (max_y - min_y);
-    for(int x = 0; x<LOG_LEN; x += x_skip) {
-      int y = data[x];
-      u8g2.drawPixel(LOG_X_MIN + x, y_max - (int)((y-min_y)*scale) );
+    int y_old = -1;
+    int j = 0;
+    for(int i = 0; i<LOG_LEN; i ++) {
+      int x = LOG_X_MIN + i;
+      int u = data[i];
+      int y = y_max - (int)((u-min_y)*scale);
+      if (y_old != -1) {
+        while (y > y_old) {
+
+          { j++; if ((j%x_skip)==0) u8g2.drawPixel(x, y_old); }
+          y_old ++;
+        }
+        while (y < y_old) {
+          { j++; if ((j%x_skip)==0) u8g2.drawPixel(x, y_old); }
+          y_old --;
+        }
+      }
+
+      { j++; if ((j%x_skip)==0) u8g2.drawPixel(x, y); }
+      y_old = y;
     }
   }
 }
@@ -472,18 +490,22 @@ void draw_log(int y_min, int y_max)
   u8g2.drawStr(LOG_X_MIN - 16,y_min+3, buf);
   sprintf(buf, "%dC", min_temp);
   u8g2.drawStr(LOG_X_MIN - 16,y_max+3, buf);
+  for(int x = LOG_X_MIN-14; x < LOG_X_MIN - 4; x++) {
+    u8g2.drawPixel(x, (y_min + y_max) / 2);
+  }
 
   // Humidity log
   int min_humidity, max_humidity;
-  draw_data(y_min, y_max, humidity_log, 2, &min_humidity, &max_humidity);
+  draw_data(y_min, y_max, humidity_log, 3, &min_humidity, &max_humidity);
  
- #if 1
   u8g2.setFont(u8g2_font_5x7_tf);
   sprintf(buf, "%d%%", max_humidity);
   u8g2.drawStr(LOG_X_MIN + LOG_LEN+1, y_min+3, buf);
   sprintf(buf, "%d%%", min_humidity);
   u8g2.drawStr(LOG_X_MIN + LOG_LEN+1, y_max+3, buf);
-#endif
+  for(int x = LOG_X_MIN+LOG_LEN + 4; x < LOG_X_MIN+LOG_LEN + 13; x += 2) {
+    u8g2.drawPixel(x, (y_min + y_max) / 2);
+  }
 }
 
 int counter_disp = 0;
@@ -507,13 +529,13 @@ void loop() {
     u8g2.clearBuffer();
     u8g2.setFont(u8g2_font_helvB14_tf);
     char buf[20];
-    int temp_int = cc;
-    int temp = 1;
+    int temp = 171; // 17.1 degC
     int humidity = 57;
     sprintf(buf, "%d.%dC %d%%", temp/10, temp%10, humidity);
-    u8g2.drawStr(10,23,buf);
+    u8g2.drawStr(12,23,buf);
+
     u8g2.setFont(u8g2_font_5x7_tf);
-    u8g2.drawStr(1,63,"Out: 11.3C 37%");
+    u8g2.drawStr(12,63,"Out: 11.3C 37%");
     draw_log(30, 47);
     // u8g2.drawFrame(0,16,128,48);
 
@@ -521,8 +543,8 @@ void loop() {
     u8g2.drawBitmap(110, 2, 2, 16, on_fan ? icon_fan_on_16x16 : icon_fan_off_16x16);
     u8g2.drawBitmap(110, 25, 2, 16, on_dehumidifier ? icon_dehumidifier_on_16x16 : icon_dehumidifier_off_16x16);
     u8g2.drawBitmap(110, 48, 2, 16, icon_menu_16x16);
-    u8g2.sendBuffer();
 
+    u8g2.sendBuffer();
     counter_disp = 200;
   }
   counter_disp --;
