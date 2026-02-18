@@ -45,6 +45,7 @@ void setup() {
   Wire.setClock(100000);
 
   u8g2.begin();
+  u8g2.sendF("c", 0xA7);  // invert black/white
   
   matrix.begin();
   show_canvas(123, 1);
@@ -395,8 +396,8 @@ int counter = 0;
 int part = 0;
 int show_ip = 1;
 int show_disp = 1;
-int on_fan = 1;
-int on_dehumidifier = 1;
+int on_fan = 0;
+int on_dehumidifier = 0;
 
 #define LOG_X_MIN 19
 #define LOG_LEN 72
@@ -485,13 +486,32 @@ void draw_log(int y_min, int y_max)
 #endif
 }
 
+int counter_disp = 0;
+int cc = 0;
 void loop() {
 
-  if (show_disp) {
+  if (counter_disp == 0) {
+    show_canvas(cc, 1);
+    cc ++;
+
+    if (on_fan) {
+      on_fan = 0;
+      on_dehumidifier = 1;
+    } else if (on_dehumidifier)
+    {
+      on_dehumidifier = 0;
+    } else {
+      on_fan = 1;
+    }
+
     u8g2.clearBuffer();
-    u8g2.sendF("c", 0xA7);  // invert black/white
     u8g2.setFont(u8g2_font_helvB14_tf);
-    u8g2.drawStr(10,23,"17.1C  57%");
+    char buf[20];
+    int temp_int = cc;
+    int temp_dec = 1;
+    int humidity = 57;
+    sprintf(buf, "%d.%dC %d%%", temp_int, temp_dec, humidity);
+    u8g2.drawStr(10,23,buf);
     u8g2.setFont(u8g2_font_5x7_tf);
     u8g2.drawStr(1,63,"Out: 11.3C 37%");
     draw_log(30, 47);
@@ -501,12 +521,11 @@ void loop() {
     u8g2.drawBitmap(110, 2, 2, 16, on_fan ? icon_fan_on_16x16 : icon_fan_off_16x16);
     u8g2.drawBitmap(110, 25, 2, 16, on_dehumidifier ? icon_dehumidifier_on_16x16 : icon_dehumidifier_off_16x16);
     u8g2.drawBitmap(110, 48, 2, 16, icon_menu_16x16);
-
     u8g2.sendBuffer();
-    show_disp = 0;
 
-
+    counter_disp = 200;
   }
+  counter_disp --;
 
 #ifdef WIFI
   if (show_ip) {
