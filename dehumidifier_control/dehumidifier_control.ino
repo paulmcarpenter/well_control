@@ -1,6 +1,14 @@
 #include "Arduino_LED_Matrix.h"
 #include "WiFiS3.h"
-#include "arduino_secrets.h" 
+#include "arduino_secrets.h"
+#include <Wire.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
+#include <U8g2lib.h>
+
+
+U8G2_SH1106_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0);
+
 
 char ssid[] = SECRET_SSID;        // your network SSID (name)
 char pass[] = SECRET_PASS;        // your network password (use for WPA, or use as key for WEP)
@@ -10,8 +18,18 @@ int led =  LED_BUILTIN;
 int status = WL_IDLE_STATUS;
 WiFiServer server(80);
 
-
 ArduinoLEDMatrix matrix;
+
+// Display size
+#define SCREEN_WIDTH 128
+#define SCREEN_HEIGHT 64
+
+// I2C address (most common is 0x3C)
+#define OLED_ADDR 0x3C
+
+// Create display object
+Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, -1);
+
 
 void setup() {
   // put your setup code here, to run once:
@@ -21,6 +39,48 @@ void setup() {
   }
 
   printf("Hello from the Arduino\n");
+   // Initialize display
+
+  Wire.begin();
+  Wire.setClock(100000);
+
+  u8g2.begin();
+  /*
+  if(!display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDR))
+  {
+    Serial.println("SSD1306 not found");
+    while(true);
+  }
+
+  // Clear display
+  display.clearDisplay();
+
+  // Set text size
+  display.setTextSize(2);
+
+  // Set text color
+  display.setTextColor(SSD1306_WHITE);
+
+  // Set cursor position
+  display.setCursor(0, 0);
+
+  // Print text
+  display.println("SSD1306");
+
+  display.setTextSize(1);
+  display.println("Test OK");
+
+  display.println("Arduino UNO R4");
+
+  // Draw rectangle
+  display.drawRect(0, 40, 128, 24, SSD1306_WHITE);
+
+  // Show everything
+  display.display();
+
+*/
+
+
   show_canvas(123, 1);
 
   pinMode(led, OUTPUT);      // set the LED pin mode
@@ -44,6 +104,9 @@ void setup() {
 
 
   matrix.begin();
+
+ 
+
 }
 
 void printWifiStatus() {
@@ -260,6 +323,24 @@ int part = 0;
 int show_ip = 1;
 
 void loop() {
+  u8g2.clearBuffer();
+  u8g2.setFont(u8g2_font_6x10_tf);
+  u8g2.drawStr(0,12,"SH1106 test");
+  u8g2.drawFrame(0,16,128,48);
+  u8g2.sendBuffer();
+
+  byte count = 0;
+  for (byte addr = 1; addr < 127; addr++) {
+    Wire.beginTransmission(addr);
+    if (Wire.endTransmission() == 0) {
+      Serial.print("Found 0x");
+      if (addr < 16) Serial.print("0");
+      Serial.println(addr, HEX);
+      count++;
+    }
+  }
+  Serial.print("Done, found "); Serial.println(count);
+  delay(5000);
 
   if (show_ip) {
     if (counter == 0) {
