@@ -9,7 +9,6 @@
 
 U8G2_SH1106_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0);
 
-
 char ssid[] = SECRET_SSID;        // your network SSID (name)
 char pass[] = SECRET_PASS;        // your network password (use for WPA, or use as key for WEP)
 int keyIndex = 0;                 // your network key index number (needed only for WEP)
@@ -30,6 +29,7 @@ ArduinoLEDMatrix matrix;
 // Create display object
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, -1);
 
+// #define WIFI
 
 void setup() {
   // put your setup code here, to run once:
@@ -45,45 +45,11 @@ void setup() {
   Wire.setClock(100000);
 
   u8g2.begin();
-  /*
-  if(!display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDR))
-  {
-    Serial.println("SSD1306 not found");
-    while(true);
-  }
-
-  // Clear display
-  display.clearDisplay();
-
-  // Set text size
-  display.setTextSize(2);
-
-  // Set text color
-  display.setTextColor(SSD1306_WHITE);
-
-  // Set cursor position
-  display.setCursor(0, 0);
-
-  // Print text
-  display.println("SSD1306");
-
-  display.setTextSize(1);
-  display.println("Test OK");
-
-  display.println("Arduino UNO R4");
-
-  // Draw rectangle
-  display.drawRect(0, 40, 128, 24, SSD1306_WHITE);
-
-  // Show everything
-  display.display();
-
-*/
-
-
+  
+  matrix.begin();
   show_canvas(123, 1);
 
-  pinMode(led, OUTPUT);      // set the LED pin mode
+#ifdef WIFI
   String fv = WiFi.firmwareVersion();
   if (fv < WIFI_FIRMWARE_LATEST_VERSION) {
     Serial.println("Please upgrade the firmware");
@@ -101,14 +67,11 @@ void setup() {
   }
   server.begin();                           // start the web server on port 80
   printWifiStatus();                        // you're connected now, so print out the status
-
-
-  matrix.begin();
-
- 
+#endif
 
 }
 
+#ifdef WIFI
 void printWifiStatus() {
   // print the SSID of the network you're attached to:
   Serial.print("SSID: ");
@@ -128,6 +91,7 @@ void printWifiStatus() {
   Serial.print("To see this page in action, open a browser to http://");
   Serial.println(ip);
 }
+#endif
 
 byte zero[6][4] = {
   { 0, 0, 0, 0 },
@@ -321,27 +285,67 @@ void show_canvas(int number, int with_dot)
 int counter = 0;
 int part = 0;
 int show_ip = 1;
+int show_disp = 1;
 
-void loop() {
-  u8g2.clearBuffer();
-  u8g2.setFont(u8g2_font_6x10_tf);
-  u8g2.drawStr(0,12,"SH1106 test");
-  u8g2.drawFrame(0,16,128,48);
-  u8g2.sendBuffer();
+const char temp_log[128] = {
+  13,13,12,12,12,11,11,11,11,12,12,13,13,14,14,15,
+  15,16,17,18,19,20,21,22,23,24,25,26,26,27,27,26,
+  26,25,25,24,24,23,23,22,22,21,21,22,22,23,23,24,
+  24,25,25,26,26,27,27,26,26,25,25,24,24,23,23,22,
+  22,21,21,20,20,19,19,18,18,17,17,16,16,15,15,14,
+  14,13,13,12,12,11,11,11,12,12,13,13,14,14,15,15,
+  16,16,17,17,18,18,19,19,20,20,21,21,22,22,23,23,
+  22,22,21,21,20,20,19,19,18,17,16,15,14,13,12,11
+};
 
-  byte count = 0;
-  for (byte addr = 1; addr < 127; addr++) {
-    Wire.beginTransmission(addr);
-    if (Wire.endTransmission() == 0) {
-      Serial.print("Found 0x");
-      if (addr < 16) Serial.print("0");
-      Serial.println(addr, HEX);
-      count++;
+void draw_log(int y_min, int y_max)
+{
+  // top and bottom lines
+  for(int x = 0; x<128; x += 2)
+  {
+     u8g2.drawPixel(x, y_min);
+     u8g2.drawPixel(x, y_max);
+  }
+
+  // get min and max temp
+  int min_temp = 100;
+  int max_temp = 0;
+  for(int x = 0; x<128; x ++)
+  {
+      int y = temp_log[x];
+      if (y < min_temp) {
+        min_temp = y;
+      }
+      if (y > max_temp) {
+        max_temp = y;
+      }
+  }
+  if (min_temp != max_temp) {
+    float scale = (y_max - y_min) * 1.0 / (max_temp - min_temp);
+    for(int x = 0; x<128; x ++) {
+      int y = temp_log[x];
+      u8g2.drawPixel(x, y_max - (int)((y-min_temp)*scale) );
     }
   }
-  Serial.print("Done, found "); Serial.println(count);
-  delay(5000);
 
+}
+
+void loop() {
+
+  if (show_disp) {
+    u8g2.clearBuffer();
+    u8g2.sendF("c", 0xA7);  // invert black/white
+    u8g2.setFont(u8g2_font_helvB14_tf); //u8g2_font_6x10_tf);
+    u8g2.drawStr(10,30,"17.1C  57%");
+    u8g2.setFont(u8g2_font_5x7_tf);
+    u8g2.drawStr(1,63,"Out: 11.3C 37%");
+    draw_log(32, 45);
+    // u8g2.drawFrame(0,16,128,48);
+    u8g2.sendBuffer();
+    show_disp = 0;
+  }
+
+#ifdef WIFI
   if (show_ip) {
     if (counter == 0) {
         counter = 100;
@@ -409,6 +413,8 @@ void loop() {
     client.stop();
     Serial.println("client disconnected");
   }
+  #endif
+
   delay(10);
 }
 
