@@ -434,6 +434,9 @@ int show_ip = 1;
 int show_disp = 1;
 int on_fan = 0;
 int on_dehumidifier = 0;
+int force_fan = 0;
+int force_dehumidifier = 0;
+unsigned long unforce_time = 0; 
 
 #define LOG_X_MIN 19
 #define LOG_LEN 72
@@ -554,7 +557,7 @@ void draw_log(int y_min, int y_max)
 float temp = 0;
 float humidity = 0;
 
-void update_icons()
+void update_icons(int include_menu)
 {
 #ifdef WIFI
    if (wifi_status == WL_CONNECTED) {
@@ -562,9 +565,16 @@ void update_icons()
     }
 #endif
     u8g2.drawBitmap(110, 2, 2, 16, on_fan ? icon_fan_on_16x16 : icon_fan_off_16x16);
+    if (force_fan) {
+      u8g2.drawLine(111, 19, 124,19);
+    }
     u8g2.drawBitmap(110, 25, 2, 16, on_dehumidifier ? icon_dehumidifier_on_16x16 : icon_dehumidifier_off_16x16);
-    u8g2.drawBitmap(110, 48, 2, 16, icon_menu_16x16);
-
+    if (force_dehumidifier) {
+      u8g2.drawLine(111, 42, 124,42);
+    }
+    if (include_menu) {
+      u8g2.drawBitmap(110, 48, 2, 16, icon_menu_16x16);
+    }
 }
 
 void update_main_screen()
@@ -580,7 +590,7 @@ void update_main_screen()
     u8g2.drawStr(12,63,"Out: 11.3C 37%");
     draw_log(30, 47);
     // u8g2.drawFrame(0,16,128,48);
-    update_icons();
+    update_icons(1 /* include_menu*/);
     u8g2.sendBuffer();
 }
 
@@ -607,7 +617,9 @@ void update_detail_screen()
     float dew = calc_dew_point(temp, humidity);
     int d = (int)(dew*10);
 
+    u8g2.setFont(u8g2_font_tiny5_tr);
     u8g2.drawStr(2,31,"IN");
+    u8g2.setFont(u8g2_font_5x7_tf);
     sprintf(buf, "%d.%dC %d%% Dew: %.1fC", t/10, t%10, (int)humidity, dew);
     u8g2.drawStr(2,40,buf);
 
@@ -617,11 +629,50 @@ void update_detail_screen()
     dew = calc_dew_point(temp_ext, humidity_ext);
     d = (int)(dew*10);
 
+    u8g2.setFont(u8g2_font_tiny5_tr);
     u8g2.drawStr(2,51,"OUT");
+    u8g2.setFont(u8g2_font_5x7_tf);
     sprintf(buf, "%d.%dC %d%% Dew: %.1f%%", t/10, t%10, (int)humidity_ext, dew);
     u8g2.drawStr(2,60,buf);
     // u8g2.drawFrame(0,16,128,48);
-    update_icons();
+    update_icons(1 /* include_menu */);
+    u8g2.sendBuffer();
+}
+
+#define NUM_FORCE_DURATIONS 5
+#define TIME_MIN 60 * 1000
+const int force_durations[NUM_FORCE_DURATIONS] = {1, 15 * TIME_MIN, 60 * TIME_MIN, 120 * TIME_MIN, 0};
+const char *force_durations_str[NUM_FORCE_DURATIONS] = {
+    /* Disable: only if currently forced */ "0 secs", "15 mins", "1 hour", "2 hours", "Cancel"
+};
+
+int force_duration_idx = 0;
+int force_num = 0;
+
+void update_force_screen()
+{
+    u8g2.clearBuffer();
+    u8g2.setFont(u8g2_font_5x7_tf);
+
+    char buf[32];
+    sprintf(buf, "Force %s", (force_num == 1) ? "fan" : "dehumidifier"),
+
+    u8g2.drawStr(2, 30, buf);
+    u8g2.drawStr(2, 40, force_durations_str[force_duration_idx]);
+    if (force_num == 1) {
+      u8g2.drawLine(50, 35, 70,35);
+      u8g2.drawLine(70, 35, 70,10);
+      u8g2.drawLine(70, 10, 108,10);
+    } else {
+      u8g2.drawLine(50, 35, 108,35);
+    }
+
+    update_icons(0 /* include_menu */);
+    if (force_duration_idx < NUM_FORCE_DURATIONS-1) {
+        u8g2.drawStr(112, 60, "OK");
+    } else {
+       u8g2.drawStr(92, 60, "CANCEL");
+    }
     u8g2.sendBuffer();
 }
 
@@ -711,22 +762,33 @@ int cc = 0;
 
 void loop() {
 
+  if (unforce_time != 0) {
+    signed long delta = (signed long)(millis() - unforce_time);
+    if (delta >= 0) {
+      unforce_time = 0;
+      force_fan = 0;
+      force_dehumidifier = 0;
+    }
+  }
+
   // Bogus change of state
   if (counter_state == 0) {
     show_canvas(cc, 1);
     cc ++;
 
-    if (on_fan) {
-      on_fan = 0;
-      on_dehumidifier = 1;
-    } else if (on_dehumidifier)
-    {
-      on_dehumidifier = 0;
-    } else {
-      on_fan = 1;
+    if (force_fan == 0 && force_dehumidifier == 0) {
+      if (on_fan) {
+        on_fan = 0;
+        on_dehumidifier = 1;
+      } else if (on_dehumidifier)
+      {
+        on_dehumidifier = 0;
+      } else {
+        on_fan = 1;
+      }
     }
 
-    counter_state = 200;
+    counter_state = 20;
   }
   counter_state--;
 
@@ -736,30 +798,117 @@ void loop() {
     humidity = sht31.readHumidity();           // %RH
   }
 
+  int change_screen_state = 0;
+
   if (counter_log == 0) {
     update_log(temp, humidity);
-    counter_log = 10;
+    counter_log = 1;
+    change_screen_state = 1;
   }
   counter_log --;
 
   bool pressed0 = !mcp.digitalRead(BUTTON0_PIN);
   bool pressed1 = !mcp.digitalRead(BUTTON1_PIN);
   bool pressed2 = !mcp.digitalRead(BUTTON2_PIN);
-  int change_screen_state = 0;
-  if (pressed2 && !button2) {
+  bool down0 = pressed0 && !button0;
+  bool down1 = pressed1 && !button1;
+  bool down2 = pressed2 && !button2;
+
+  // Change screen state if necessary
+ 
+  // Go to force screen if necessary
+  if (!force_num) {
+    if (down0) {
+      force_num = 1;
+      if (force_duration_idx == NUM_FORCE_DURATIONS-1) {
+        // Was previously cancel
+        force_duration_idx = 1;
+      }
+      if (force_fan) {
+        // Already forced: start with 0 secs option to stop
+        force_duration_idx = 0;
+      }
+      change_screen_state = 1;
+    } else if (down1) {
+      force_num = 2;
+      if (force_duration_idx == NUM_FORCE_DURATIONS-1 or force_duration_idx == 0) {
+        // Was previously cancel
+        force_duration_idx = 1;
+      }
+      if (force_dehumidifier) {
+        // Already forced: start with 0 secs option to stop
+        force_duration_idx = 0;
+      }
+      change_screen_state = 1;
+    } else if (down2) {
       change_screen_state = 1;
       screen_state = (1 + screen_state) % 2;
+    }
+  } else if (force_num == 1) {
+    // Force fan
+      if (down0) {
+          // Go to next duration
+          force_duration_idx = (1 + force_duration_idx) % NUM_FORCE_DURATIONS;
+          change_screen_state = 1;
+      } else if (down1) {
+          force_num = 2;
+          change_screen_state = 1;
+      } else if (down2) {
+          if (force_duration_idx < NUM_FORCE_DURATIONS-1) {
+              force_fan = 1;
+              on_fan = 1;
+              force_dehumidifier = 0; 
+              on_dehumidifier = 0;
+              unforce_time = millis() + force_durations[force_duration_idx];
+          }
+          force_num = 0;
+          change_screen_state = 1;
+      }
+  } else {
+    // Force dehumidifier
+      if (down1) {
+          // Go to next duration
+          force_duration_idx = (1 + force_duration_idx) % NUM_FORCE_DURATIONS;
+
+          change_screen_state = 1;
+      } else if (down0) {
+          force_num = 1;
+          change_screen_state = 1;
+      } else if (down2) {
+          if (force_duration_idx < NUM_FORCE_DURATIONS-1) {
+              force_fan = 0;
+              on_fan = 0;
+              force_dehumidifier = 1; 
+              on_dehumidifier = 1;
+              unforce_time = millis() + force_durations[force_duration_idx];
+          }
+          force_num = 0;
+          change_screen_state = 1;
+      }
   }
+  if (force_num == 1 && !force_fan && force_duration_idx == 0) {
+      // Disable (0 secs): only if currently forced
+      force_duration_idx = 1;
+  }
+  if (force_num == 2 && !force_dehumidifier && force_duration_idx == 0) {
+      // Disable (0 secs): only if currently forced
+      force_duration_idx = 1;
+  }
+
   button0 = pressed0;
   button1 = pressed1;
   button2 = pressed2;
 
   // Get humidity and update display
   if (counter_disp == 0 || change_screen_state) {
-    if (screen_state == 0) {
-      update_main_screen();
+    if (force_num == 0) {
+      if (screen_state == 0) {
+        update_main_screen();
+      } else {
+        update_detail_screen();
+      }
     } else {
-      update_detail_screen();
+        update_force_screen();
     }
     counter_disp = 20;
   }
@@ -773,7 +922,7 @@ void loop() {
 
        // Connect to WPA/WPA2 network. Change this line if using open or WEP network:
       wifi_status = WiFi.begin(ssid, pass);
-      counter_wifi = 100; // wait one second before trying again
+      counter_wifi = 10; // wait one second before trying again
       if (wifi_status == WL_CONNECTED) {
         Serial.println("Connected");
       }
@@ -790,7 +939,7 @@ void loop() {
  
 #endif
 
-  delay(10);
+  delay(100);
 }
 
 
