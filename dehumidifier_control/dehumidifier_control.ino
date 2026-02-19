@@ -4,6 +4,7 @@
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
+#include <Adafruit_SHT31.h>
 #include <U8g2lib.h>
 
 
@@ -18,6 +19,7 @@ int status = WL_IDLE_STATUS;
 WiFiServer server(80);
 
 ArduinoLEDMatrix matrix;
+Adafruit_SHT31 sht31 = Adafruit_SHT31();
 
 // Display size
 #define SCREEN_WIDTH 128
@@ -49,6 +51,15 @@ void setup() {
   
   matrix.begin();
   show_canvas(123, 1);
+
+  // Set up interior SHT31-D for humidity and temperature
+  if (!sht31.begin(0x44)) {
+    Serial.println("Couldn't find interior SHT31 at 0x44");
+    Serial.println("Try changing to 0x45 if your board supports it.");
+    while (1) delay(100);
+  }
+
+  Serial.println("SHT31 found!");
 
 #ifdef WIFI
   String fv = WiFi.firmwareVersion();
@@ -512,6 +523,9 @@ int counter_disp = 0;
 int cc = 0;
 void loop() {
 
+  int temp = 10 * sht31.readTemperature();  // °C
+  int humidity = sht31.readHumidity();           // %RH
+
   if (counter_disp == 0) {
     show_canvas(cc, 1);
     cc ++;
@@ -529,8 +543,6 @@ void loop() {
     u8g2.clearBuffer();
     u8g2.setFont(u8g2_font_helvB14_tf);
     char buf[20];
-    int temp = 171; // 17.1 degC
-    int humidity = 57;
     sprintf(buf, "%d.%dC %d%%", temp/10, temp%10, humidity);
     u8g2.drawStr(12,23,buf);
 
