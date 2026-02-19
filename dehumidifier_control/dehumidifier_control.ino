@@ -519,14 +519,14 @@ void draw_log(int y_min, int y_max)
   }
 }
 
+int counter_state = 0;
 int counter_disp = 0;
 int cc = 0;
 void loop() {
 
-  int temp = 10 * sht31.readTemperature();  // °C
-  int humidity = sht31.readHumidity();           // %RH
 
-  if (counter_disp == 0) {
+  // Bogus change of state
+  if (counter_state == 0) {
     show_canvas(cc, 1);
     cc ++;
 
@@ -539,7 +539,14 @@ void loop() {
     } else {
       on_fan = 1;
     }
+    counter_state = 200;
+  }
+  counter_state--;
 
+  // Get humidity and update display
+  if (counter_disp == 0) {
+    int temp = 10 * sht31.readTemperature();  // °C
+    int humidity = sht31.readHumidity();           // %RH
     u8g2.clearBuffer();
     u8g2.setFont(u8g2_font_helvB14_tf);
     char buf[20];
@@ -557,7 +564,7 @@ void loop() {
     u8g2.drawBitmap(110, 48, 2, 16, icon_menu_16x16);
 
     u8g2.sendBuffer();
-    counter_disp = 200;
+    counter_disp = 20;
   }
   counter_disp --;
 
