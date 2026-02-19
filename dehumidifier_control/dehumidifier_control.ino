@@ -413,71 +413,78 @@ int on_dehumidifier = 0;
 #define LOG_X_MIN 19
 #define LOG_LEN 72
 
-const char temp_log[LOG_LEN] = {
-  14,14,13,13,13,12,12,12,13,13,14,
-  14,15,16,17,18,19,20,21,22,23,24,
-  25,26,26,25,25,24,24,23,23,22,22,
-  23,24,25,26,26,25,24,23,22,21,20,
-  19,18,17,16,15,15,14,14,13,13,13,
-  14,15,16,17,18,19,20,21,22,23,24,
-  23,22,21,20,19,18//,17,16,15,14,13,
-  //13,12,12
-  //12,13,13,13,14,14,14,14
+float temp_log[LOG_LEN] = {
+  -100,-100,-100,-100,-100,-100,-100,-100,-100,-100,-100,
+  -100,-100,-100,-100,-100,-100,-100,-100,-100,-100,-100,
+  -100,-100,-100,-100,-100,-100,-100,-100,-100,-100,-100,
+  -100,-100,-100,-100,-100,-100,-100,-100,-100,-100,-100,
+  -100,-100,-100,-100,-100,-100,-100,-100,-100,-100,-100,
+  -100,-100,-100,-100,-100,-100,-100,-100,-100,-100,-100,
+  -100,-100,-100,-100,-100,-100
 };
 
-const char humidity_log[LOG_LEN] = {
-  78,79,80,81,82,82,81,80,78,76,74,
-  72,70,68,65,62,60,58,55,52,50,48,
-  45,42,40,38,39,41,43,45,47,49,51,
-  48,45,42,40,39,41,44,47,50,53,56,
-  60,63,66,69,72,74,76,78,80,81,82,
-  80,78,75,72,69,66,63,60,57,55,53,
-  56,59,62,65,68,71//,74,77,79,81,82,
-  //82,81,80
-  //79,78,78,77,77,78,78,79
+float humidity_log[LOG_LEN] = {
+  -100,-100,-100,-100,-100,-100,-100,-100,-100,-100,-100,
+  -100,-100,-100,-100,-100,-100,-100,-100,-100,-100,-100,
+  -100,-100,-100,-100,-100,-100,-100,-100,-100,-100,-100,
+  -100,-100,-100,-100,-100,-100,-100,-100,-100,-100,-100,
+  -100,-100,-100,-100,-100,-100,-100,-100,-100,-100,-100,
+  -100,-100,-100,-100,-100,-100,-100,-100,-100,-100,-100,
+  -100,-100,-100,-100,-100,-100
 };
 
+int log_pos = 0;
+void update_log(float temp, float humidity)
+{
+  temp_log[log_pos] = temp;
+  humidity_log[log_pos] = humidity;
+  log_pos = (1 + log_pos) % LOG_LEN;
+}
 
-void draw_data(int y_min, int y_max, const char *data, int x_skip, int *min_v, int*max_v)
+
+void draw_data(int y_min, int y_max, const float *data, int x_skip, int *min_v, int *max_v)
 {
  // get min and max temp
-  int min_y = 100;
-  int max_y = 0;
+  float min_y = 100;
+  float max_y = -100;
   for(int x = 0; x<LOG_LEN; x ++)
   {
-      int y = data[x];
-      if (y < min_y) {
-        min_y = y;
-      }
-      if (y > max_y) {
-        max_y = y;
+      float y = data[x];
+      if (y > -100) {
+        if (y < min_y) {
+          min_y = floor(y);
+        }
+        if (y > max_y) {
+          max_y = ceil(y);
+        }
       }
   }
   *min_v = min_y;
   *max_v = max_y;
 
-  if (min_y != max_y) {
+  if (min_y < max_y) {
     float scale = (y_max - y_min) * 1.0 / (max_y - min_y);
-    int y_old = -1;
+    int y_old = -100;
     int j = 0;
     for(int i = 0; i<LOG_LEN; i ++) {
       int x = LOG_X_MIN + i;
-      int u = data[i];
-      int y = y_max - (int)((u-min_y)*scale);
-      if (y_old != -1) {
-        while (y > y_old) {
+      float u = data[(i+log_pos) % LOG_LEN];
+      if (u > -100) {
+        int y = y_max - (int)((u-min_y)*scale);
+        if (y_old > -100) {
+          while (y > y_old) {
+            { j++; if ((j%x_skip)==0) u8g2.drawPixel(x, y_old); }
+            y_old ++;
+          }
+          while (y < y_old) {
+            { j++; if ((j%x_skip)==0) u8g2.drawPixel(x, y_old); }
+            y_old --;
+          }
+        }
 
-          { j++; if ((j%x_skip)==0) u8g2.drawPixel(x, y_old); }
-          y_old ++;
-        }
-        while (y < y_old) {
-          { j++; if ((j%x_skip)==0) u8g2.drawPixel(x, y_old); }
-          y_old --;
-        }
+        { j++; if ((j%x_skip)==0) u8g2.drawPixel(x, y); }
+        y_old = y;
       }
-
-      { j++; if ((j%x_skip)==0) u8g2.drawPixel(x, y); }
-      y_old = y;
     }
   }
 }
@@ -521,9 +528,9 @@ void draw_log(int y_min, int y_max)
 
 int counter_state = 0;
 int counter_disp = 0;
+int counter_log = 0;
 int cc = 0;
 void loop() {
-
 
   // Bogus change of state
   if (counter_state == 0) {
@@ -543,14 +550,28 @@ void loop() {
   }
   counter_state--;
 
+  float temp = 0;
+  float humidity = 0;
+  if (counter_log == 0 || counter_disp == 0) {
+    // Get humidity and temperature
+    temp = sht31.readTemperature();  // °C
+    humidity = sht31.readHumidity();           // %RH
+  }
+
+  if (counter_log == 0) {
+    update_log(temp, humidity);
+    counter_log = 10;
+  }
+  counter_log --;
+
+
   // Get humidity and update display
   if (counter_disp == 0) {
-    int temp = 10 * sht31.readTemperature();  // °C
-    int humidity = sht31.readHumidity();           // %RH
     u8g2.clearBuffer();
     u8g2.setFont(u8g2_font_helvB14_tf);
     char buf[20];
-    sprintf(buf, "%d.%dC %d%%", temp/10, temp%10, humidity);
+    int t = (int)(temp*10);
+    sprintf(buf, "%d.%dC %d%%", t/10, t%10, (int)humidity);
     u8g2.drawStr(12,23,buf);
 
     u8g2.setFont(u8g2_font_5x7_tf);
