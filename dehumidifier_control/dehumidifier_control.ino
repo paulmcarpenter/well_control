@@ -16,7 +16,7 @@ char pass[] = SECRET_PASS;        // your network password (use for WPA, or use 
 int keyIndex = 0;                 // your network key index number (needed only for WEP)
 
 int led =  LED_BUILTIN;
-int status = WL_IDLE_STATUS;
+int wifi_status = WL_IDLE_STATUS;
 WiFiServer server(80);
 
 ArduinoLEDMatrix matrix;
@@ -89,23 +89,21 @@ void setup() {
   }
 
   // attempt to connect to WiFi network:
-  while (status != WL_CONNECTED) {
+  /*while (status != WL_CONNECTED) {
     Serial.print("Attempting to connect to Network named: ");
     Serial.println(ssid);                   // print the network name (SSID);
 
     // Connect to WPA/WPA2 network. Change this line if using open or WEP network:
     status = WiFi.begin(ssid, pass);
     // wait 10 seconds for connection:
-    /*for(int i = 0; i < 10; i++) {
+    for(int i = 0; i < 10; i++) {
       IPAddress ip = WiFi.localIP();
       Serial.print("IP Address: ");
       Serial.println(ip);
       delay(1000);
-    }*/
+    }
+  }*/
 
-  }
-  server.begin();                           // start the web server on port 80
-  printWifiStatus();                        // you're connected now, so print out the status
 #endif
 
 }
@@ -559,9 +557,7 @@ float humidity = 0;
 void update_icons()
 {
 #ifdef WIFI
-
-    IPAddress ip = WiFi.localIP();
-    if (ip[0] != 0) {
+   if (wifi_status == WL_CONNECTED) {
       u8g2.drawBitmap(4, 2, 1, 8, icon_wifi_8x8);
     }
 #endif
@@ -612,7 +608,7 @@ void update_detail_screen()
     int d = (int)(dew*10);
 
     u8g2.drawStr(2,31,"IN");
-    sprintf(buf, "%d.%dC %d%% Dew: %d.%dC", t/10, t%10, (int)humidity, d/10, d%10);
+    sprintf(buf, "%d.%dC %d%% Dew: %.1fC", t/10, t%10, (int)humidity, dew);
     u8g2.drawStr(2,40,buf);
 
     float temp_ext = 11.3;
@@ -622,7 +618,7 @@ void update_detail_screen()
     d = (int)(dew*10);
 
     u8g2.drawStr(2,51,"OUT");
-    sprintf(buf, "%d.%dC %d%% Dew: %d.%dC", t/10, t%10, (int)humidity_ext, d/10, d%10);
+    sprintf(buf, "%d.%dC %d%% Dew: %.1f%%", t/10, t%10, (int)humidity_ext, dew);
     u8g2.drawStr(2,60,buf);
     // u8g2.drawFrame(0,16,128,48);
     update_icons();
@@ -704,10 +700,12 @@ void handle_web_server()
 int counter_state = 0;
 int counter_disp = 0;
 int counter_log = 0;
+int counter_wifi = 0;
 int screen_state = 0;
 int button0 = 0;
 int button1 = 0;
 int button2 = 0;
+int server_begun = 0;
 int cc = 0;
 
 
@@ -768,9 +766,25 @@ void loop() {
   counter_disp --;
 
 #ifdef WIFI
-  
-  IPAddress ip = WiFi.localIP();
-  if (ip[0] != 0) {
+  if (wifi_status != WL_CONNECTED) {
+    if (counter_wifi == 0) {
+      Serial.print("Attempting to connect to Network named: ");
+      Serial.println(ssid);                   // print the network name (SSID);
+
+       // Connect to WPA/WPA2 network. Change this line if using open or WEP network:
+      wifi_status = WiFi.begin(ssid, pass);
+      counter_wifi = 100; // wait one second before trying again
+      if (wifi_status == WL_CONNECTED) {
+        Serial.println("Connected");
+      }
+    }
+    counter_wifi --;
+  } else {
+    if (!server_begun) {
+      Serial.println("Start web server");
+      server_begun = 1;
+      server.begin();                           // start the web server on port 80
+    }
     handle_web_server();
   }
  
