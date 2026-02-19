@@ -36,7 +36,7 @@ Adafruit_MCP23X17 mcp;
 #define BUTTON1_PIN 1   // GPA1
 #define BUTTON2_PIN 2   // GPA2
 
-// #define WIFI
+#define WIFI
 
 void setup() {
   // put your setup code here, to run once:
@@ -96,7 +96,13 @@ void setup() {
     // Connect to WPA/WPA2 network. Change this line if using open or WEP network:
     status = WiFi.begin(ssid, pass);
     // wait 10 seconds for connection:
-    delay(10000);
+    /*for(int i = 0; i < 10; i++) {
+      IPAddress ip = WiFi.localIP();
+      Serial.print("IP Address: ");
+      Serial.println(ip);
+      delay(1000);
+    }*/
+
   }
   server.begin();                           // start the web server on port 80
   printWifiStatus();                        // you're connected now, so print out the status
@@ -547,57 +553,26 @@ void draw_log(int y_min, int y_max)
   }
 }
 
-int counter_state = 0;
-int counter_disp = 0;
-int counter_log = 0;
-int cc = 0;
-void loop() {
+float temp = 0;
+float humidity = 0;
 
+void update_icons()
+{
+#ifdef WIFI
 
-
-  // Bogus change of state
-  if (counter_state == 0) {
-    show_canvas(cc, 1);
-    cc ++;
-
-    if (on_fan) {
-      on_fan = 0;
-      on_dehumidifier = 1;
-    } else if (on_dehumidifier)
-    {
-      on_dehumidifier = 0;
-    } else {
-      on_fan = 1;
+    IPAddress ip = WiFi.localIP();
+    if (ip[0] != 0) {
+      u8g2.drawBitmap(4, 2, 1, 8, icon_wifi_8x8);
     }
+#endif
+    u8g2.drawBitmap(110, 2, 2, 16, on_fan ? icon_fan_on_16x16 : icon_fan_off_16x16);
+    u8g2.drawBitmap(110, 25, 2, 16, on_dehumidifier ? icon_dehumidifier_on_16x16 : icon_dehumidifier_off_16x16);
+    u8g2.drawBitmap(110, 48, 2, 16, icon_menu_16x16);
 
-    bool pressed0 = !mcp.digitalRead(BUTTON0_PIN);
-    bool pressed1 = !mcp.digitalRead(BUTTON1_PIN);
-    bool pressed2 = !mcp.digitalRead(BUTTON2_PIN);
-    Serial.print("Button = ");
-    Serial.print(pressed0);
-    Serial.print(pressed1);
-    Serial.println(pressed2);
-    counter_state = 200;
-  }
-  counter_state--;
+}
 
-  float temp = 0;
-  float humidity = 0;
-  if (counter_log == 0 || counter_disp == 0) {
-    // Get humidity and temperature
-    temp = sht31.readTemperature();  // °C
-    humidity = sht31.readHumidity();           // %RH
-  }
-
-  if (counter_log == 0) {
-    update_log(temp, humidity);
-    counter_log = 10;
-  }
-  counter_log --;
-
-
-  // Get humidity and update display
-  if (counter_disp == 0) {
+void update_main_screen()
+{
     u8g2.clearBuffer();
     u8g2.setFont(u8g2_font_helvB14_tf);
     char buf[20];
@@ -609,19 +584,55 @@ void loop() {
     u8g2.drawStr(12,63,"Out: 11.3C 37%");
     draw_log(30, 47);
     // u8g2.drawFrame(0,16,128,48);
-
-    u8g2.drawBitmap(4, 2, 1, 8, icon_wifi_8x8);
-    u8g2.drawBitmap(110, 2, 2, 16, on_fan ? icon_fan_on_16x16 : icon_fan_off_16x16);
-    u8g2.drawBitmap(110, 25, 2, 16, on_dehumidifier ? icon_dehumidifier_on_16x16 : icon_dehumidifier_off_16x16);
-    u8g2.drawBitmap(110, 48, 2, 16, icon_menu_16x16);
-
+    update_icons();
     u8g2.sendBuffer();
-    counter_disp = 20;
-  }
-  counter_disp --;
+}
+
+float calc_dew_point(float temp, float humidity)
+{
+    float u = log(humidity/100) + 17.625 * temp / (243.04 + temp);
+    return (243.04 * u) / (17.624 - u);
+}
+
+void update_detail_screen()
+{
+    u8g2.clearBuffer();
+    u8g2.setFont(u8g2_font_5x7_tf);
+
+    char buf[20];
 
 #ifdef WIFI
-  if (show_ip) {
+    IPAddress ip = WiFi.localIP();
+    sprintf(buf, "IP: %d.%d.%d.%d", ip[0], ip[1], ip[2], ip[3]);
+    u8g2.drawStr(2,20, buf);
+#endif
+
+    int t = (int)(temp*10);
+    float dew = calc_dew_point(temp, humidity);
+    int d = (int)(dew*10);
+
+    u8g2.drawStr(2,31,"IN");
+    sprintf(buf, "%d.%dC %d%% Dew: %d.%dC", t/10, t%10, (int)humidity, d/10, d%10);
+    u8g2.drawStr(2,40,buf);
+
+    float temp_ext = 11.3;
+    float humidity_ext = 37;
+    t = (int)(temp_ext*10);
+    dew = calc_dew_point(temp_ext, humidity_ext);
+    d = (int)(dew*10);
+
+    u8g2.drawStr(2,51,"OUT");
+    sprintf(buf, "%d.%dC %d%% Dew: %d.%dC", t/10, t%10, (int)humidity_ext, d/10, d%10);
+    u8g2.drawStr(2,60,buf);
+    // u8g2.drawFrame(0,16,128,48);
+    update_icons();
+    u8g2.sendBuffer();
+}
+
+
+void handle_web_server()
+{
+ if (show_ip) {
     if (counter == 0) {
         counter = 100;
 
@@ -688,7 +699,82 @@ void loop() {
     client.stop();
     Serial.println("client disconnected");
   }
-  #endif
+}
+
+int counter_state = 0;
+int counter_disp = 0;
+int counter_log = 0;
+int screen_state = 0;
+int button0 = 0;
+int button1 = 0;
+int button2 = 0;
+int cc = 0;
+
+
+void loop() {
+
+  // Bogus change of state
+  if (counter_state == 0) {
+    show_canvas(cc, 1);
+    cc ++;
+
+    if (on_fan) {
+      on_fan = 0;
+      on_dehumidifier = 1;
+    } else if (on_dehumidifier)
+    {
+      on_dehumidifier = 0;
+    } else {
+      on_fan = 1;
+    }
+
+    counter_state = 200;
+  }
+  counter_state--;
+
+  if (counter_log == 0 || counter_disp == 0) {
+    // Get humidity and temperature
+    temp = sht31.readTemperature();  // °C
+    humidity = sht31.readHumidity();           // %RH
+  }
+
+  if (counter_log == 0) {
+    update_log(temp, humidity);
+    counter_log = 10;
+  }
+  counter_log --;
+
+  bool pressed0 = !mcp.digitalRead(BUTTON0_PIN);
+  bool pressed1 = !mcp.digitalRead(BUTTON1_PIN);
+  bool pressed2 = !mcp.digitalRead(BUTTON2_PIN);
+  int change_screen_state = 0;
+  if (pressed2 && !button2) {
+      change_screen_state = 1;
+      screen_state = (1 + screen_state) % 2;
+  }
+  button0 = pressed0;
+  button1 = pressed1;
+  button2 = pressed2;
+
+  // Get humidity and update display
+  if (counter_disp == 0 || change_screen_state) {
+    if (screen_state == 0) {
+      update_main_screen();
+    } else {
+      update_detail_screen();
+    }
+    counter_disp = 20;
+  }
+  counter_disp --;
+
+#ifdef WIFI
+  
+  IPAddress ip = WiFi.localIP();
+  if (ip[0] != 0) {
+    handle_web_server();
+  }
+ 
+#endif
 
   delay(10);
 }
