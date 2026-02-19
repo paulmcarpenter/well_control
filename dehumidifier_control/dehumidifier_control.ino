@@ -3,8 +3,9 @@
 #include "arduino_secrets.h"
 #include <Wire.h>
 #include <Adafruit_GFX.h>
-#include <Adafruit_SSD1306.h>
-#include <Adafruit_SHT31.h>
+#include <Adafruit_SSD1306.h>   // display
+#include <Adafruit_SHT31.h>     // temperature and humidity
+#include <Adafruit_MCP23X17.h>  // I2C buttons
 #include <U8g2lib.h>
 
 
@@ -30,6 +31,10 @@ Adafruit_SHT31 sht31 = Adafruit_SHT31();
 
 // Create display object
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, -1);
+Adafruit_MCP23X17 mcp;
+#define BUTTON0_PIN 0   // GPA0
+#define BUTTON1_PIN 1   // GPA1
+#define BUTTON2_PIN 2   // GPA2
 
 // #define WIFI
 
@@ -60,6 +65,22 @@ void setup() {
   }
 
   Serial.println("SHT31 found!");
+
+  // === Buttons
+  // Default address 0x20
+  if (!mcp.begin_I2C(0x20)) {
+    Serial.println("MCP23017 not found");
+    while (1);
+  }
+
+  Serial.println("MCP23017 ready");
+
+  // Set button pin as input with pullup
+  mcp.pinMode(BUTTON0_PIN, INPUT_PULLUP);
+  mcp.pinMode(BUTTON1_PIN, INPUT_PULLUP);
+  mcp.pinMode(BUTTON2_PIN, INPUT_PULLUP);
+  // ===
+
 
 #ifdef WIFI
   String fv = WiFi.firmwareVersion();
@@ -532,6 +553,8 @@ int counter_log = 0;
 int cc = 0;
 void loop() {
 
+
+
   // Bogus change of state
   if (counter_state == 0) {
     show_canvas(cc, 1);
@@ -546,6 +569,14 @@ void loop() {
     } else {
       on_fan = 1;
     }
+
+    bool pressed0 = !mcp.digitalRead(BUTTON0_PIN);
+    bool pressed1 = !mcp.digitalRead(BUTTON1_PIN);
+    bool pressed2 = !mcp.digitalRead(BUTTON2_PIN);
+    Serial.print("Button = ");
+    Serial.print(pressed0);
+    Serial.print(pressed1);
+    Serial.println(pressed2);
     counter_state = 200;
   }
   counter_state--;
