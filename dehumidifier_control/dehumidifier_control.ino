@@ -1,3 +1,4 @@
+#include <SD.h>
 #include "Arduino_LED_Matrix.h"
 #include "WiFiS3.h"
 #include "arduino_secrets.h"
@@ -35,6 +36,9 @@ Adafruit_MCP23X17 mcp;
 #define BUTTON0_PIN 0   // GPA0
 #define BUTTON1_PIN 1   // GPA1
 #define BUTTON2_PIN 2   // GPA2
+
+// SPI for SD card
+#define SPI_CS_PIN 10
 
 #define WIFI
 
@@ -81,6 +85,24 @@ void setup() {
   mcp.pinMode(BUTTON2_PIN, INPUT_PULLUP);
   // ===
 
+  // Initialize SD card
+  if (!SD.begin(SPI_CS_PIN))
+  {
+    Serial.println("SD initialization failed!");
+    while (1);
+  }
+
+  Serial.println("SD initialization done.");
+  File file = SD.open("tmp.txt", FILE_READ);
+  if (file)
+  {
+    Serial.println("Reading file:");
+    while (file.available())
+    {
+      Serial.write(file.read());
+    }
+    file.close();
+  }
 
 #ifdef WIFI
   String fv = WiFi.firmwareVersion();
