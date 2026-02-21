@@ -93,6 +93,8 @@ void setup() {
   }
 
   Serial.println("SD initialization done.");
+
+  #if 0
   File file = SD.open("tmp.txt", FILE_READ);
   if (file)
   {
@@ -103,6 +105,7 @@ void setup() {
     }
     file.close();
   }
+  #endif
 
 #ifdef WIFI
   String fv = WiFi.firmwareVersion();
@@ -578,6 +581,20 @@ void draw_log(int y_min, int y_max)
 
 float temp = 0;
 float humidity = 0;
+float temp_ext = 11.3;
+float humidity_ext = 37;
+
+void write_to_sd()
+{
+    char buf[128];
+    File f = SD.open("log.csv", FILE_WRITE);
+
+    sprintf(buf, "%f,%f,%f,%f", temp, humidity, temp_ext, humidity_ext);
+    f.println(buf);
+    f.close();
+    Serial.print("Write to log: ");
+    Serial.println(buf);
+}
 
 void update_icons(int include_menu)
 {
@@ -645,8 +662,6 @@ void update_detail_screen()
     sprintf(buf, "%d.%dC %d%% Dew: %.1fC", t/10, t%10, (int)humidity, dew);
     u8g2.drawStr(2,40,buf);
 
-    float temp_ext = 11.3;
-    float humidity_ext = 37;
     t = (int)(temp_ext*10);
     dew = calc_dew_point(temp_ext, humidity_ext);
     d = (int)(dew*10);
@@ -781,6 +796,7 @@ int button2 = 0;
 int server_begun = 0;
 int cc = 0;
 
+long next_write_to_sd = 0;
 
 void loop() {
 
@@ -818,6 +834,12 @@ void loop() {
     // Get humidity and temperature
     temp = sht31.readTemperature();  // °C
     humidity = sht31.readHumidity();           // %RH
+  }
+
+  long delta = millis() - next_write_to_sd;
+  if (delta >= 0) {
+    write_to_sd();
+    next_write_to_sd = millis() + 60 * 1000;
   }
 
   int change_screen_state = 0;
