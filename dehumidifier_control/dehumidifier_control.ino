@@ -713,12 +713,37 @@ void update_force_screen()
     u8g2.sendBuffer();
 }
 
+void show_index_html(WiFiClient client)
+{
+   // HTTP headers always start with a response code (e.g. HTTP/1.1 200 OK)
+    // and a content-type so the client knows what's coming, then a blank line:
+    client.println("HTTP/1.1 200 OK");
+    client.println("Content-type:text/html");
+    client.println();
+
+    // the content of the HTTP response follows the header:
+
+    client.println("<html><body>");
+    char buf[128];
+    client.print("<p style=\"font-size:7vw;\">IN: ");
+    float dew = calc_dew_point(temp, humidity);
+    sprintf(buf, "%.1fC %.1f%% Dew %.1f", temp, humidity, dew);
+    client.print(buf);
+    client.print("</p><p style=\"font-size:7vw;\">OUT: ");
+    dew = calc_dew_point(temp_ext, humidity_ext);
+    sprintf(buf, "%.1fC %.1f%% Dew %.1f", temp_ext, humidity_ext, dew);
+    client.print(buf);
+    client.print("</p></body></html>");
+
+    // The HTTP response ends with another blank line:
+    client.println();
+}
 
 void handle_web_server()
 {
  if (show_ip) {
     if (counter == 0) {
-        counter = 100;
+        counter = 10;
 
         IPAddress ip = WiFi.localIP();
         show_canvas(ip[part], part != 3);
@@ -737,25 +762,10 @@ void handle_web_server()
         char c = client.read();             // read a byte, then
         Serial.write(c);                    // print it out to the serial monitor
         if (c == '\n') {                    // if the byte is a newline character
-
           // if the current line is blank, you got two newline characters in a row.
           // that's the end of the client HTTP request, so send a response:
           if (currentLine.length() == 0) {
-            // HTTP headers always start with a response code (e.g. HTTP/1.1 200 OK)
-            // and a content-type so the client knows what's coming, then a blank line:
-            client.println("HTTP/1.1 200 OK");
-            client.println("Content-type:text/html");
-            client.println();
-
-            // the content of the HTTP response follows the header:
-
-            client.println("<html><body>");
-            client.print("<p style=\"font-size:7vw;\">Click <a href=\"/H\">here</a> turn see a heart<br></p>");
-            client.print("<p style=\"font-size:7vw;\">Click <a href=\"/L\">here</a> turn see a happy face<br></p>");
-            client.println("</body></html>");
-
-            // The HTTP response ends with another blank line:
-            client.println();
+            show_index_html(client);
             // break out of the while loop:
             break;
           } else {    // if you got a newline, then clear currentLine:
@@ -811,7 +821,6 @@ void loop() {
 
   // Bogus change of state
   if (counter_state == 0) {
-    show_canvas(cc, 1);
     cc ++;
 
     if (force_fan == 0 && force_dehumidifier == 0) {
