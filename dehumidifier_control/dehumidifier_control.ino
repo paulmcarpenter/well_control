@@ -761,6 +761,29 @@ void show_index_html(WiFiClient client)
     client.println();
 }
 
+void show_file(WiFiClient client, const char *name)
+{
+     // HTTP headers always start with a response code (e.g. HTTP/1.1 200 OK)
+    // and a content-type so the client knows what's coming, then a blank line:
+
+    Serial.print("Reading file: ");
+    Serial.println(name);
+
+    client.println("HTTP/1.1 200 OK");
+    client.println("Content-type:text/plain");
+    client.println();
+    File file = SD.open(name, FILE_READ);
+    if (file)
+    {
+      while (file.available())
+      {
+        client.write(file.read());
+      }
+      file.close();
+    }
+    client.println();
+}
+
 void handle_web_server()
 {
  if (show_ip) {
@@ -787,29 +810,32 @@ void handle_web_server()
           // if the current line is blank, you got two newline characters in a row.
           // that's the end of the client HTTP request, so send a response:
           if (currentLine.length() == 0) {
-            show_index_html(client);
-            // break out of the while loop:
             break;
           } else {    // if you got a newline, then clear currentLine:
+            if (currentLine.startsWith("GET /")) {
+
+              char filename[256];
+              const char *p = currentLine.c_str() + 5;
+              char *q = filename;
+              while (*p != ' ' && *p != 0) {
+                *q++ = *p++;
+              }
+              *q = 0;
+              if (filename[0] == 0) {
+                Serial.println("Show index.html");
+                show_index_html(client);
+              } else {
+                Serial.print("Show file:");
+                Serial.println(filename);
+                show_file(client, filename);
+              }
+            }
             currentLine = "";
           }
         } else if (c != '\r') {  // if you got anything else but a carriage return character,
           currentLine += c;      // add it to the end of the currentLine
         }
-
-        // Check to see if the client request was "GET /H" or "GET /L":
-        if (currentLine.endsWith("GET /H")) {
-          matrix.renderBitmap(heart, 8, 12);
-          show_ip = 0;
-          // digitalWrite(LED_BUILTIN, HIGH);               // GET /H turns the LED on
-        }
-        if (currentLine.endsWith("GET /L")) {
-          matrix.renderBitmap(happy, 8, 12);
-          show_ip = 0;
-         // digitalWrite(LED_BUILTIN, LOW);                // GET /L turns the LED off
-        }
       }
-      
     }
     // close the connection:
     client.stop();
@@ -831,6 +857,10 @@ int cc = 0;
 long next_write_to_sd = 0;
 
 void loop() {
+
+  if (server_begun) {
+      handle_web_server();
+  }
 
   if (unforce_time != 0) {
     signed long delta = (signed long)(millis() - unforce_time);
@@ -1004,17 +1034,20 @@ void loop() {
     }
     counter_wifi --;
   } else {
-    if (!server_begun) {
+    IPAddress ip = WiFi.localIP();
+    if (!server_begun && ip[0] != 0) {
+      Serial.println("Start server with IP = ");
+      Serial.println(ip);
+      Serial.println("Wait 1 second for WiFi to stabilize?");
+      delay(1000);
       Serial.println("Start web server");
       server_begun = 1;
       server.begin();                           // start the web server on port 80
     }
-    handle_web_server();
   }
- 
 #endif
 
-  delay(100);
+  delay(10);
 }
 
 
