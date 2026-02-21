@@ -733,6 +733,28 @@ void show_index_html(WiFiClient client)
     dew = calc_dew_point(temp_ext, humidity_ext);
     sprintf(buf, "%.1fC %.1f%% Dew %.1f", temp_ext, humidity_ext, dew);
     client.print(buf);
+    client.println("</p>");
+    File root;
+    root = SD.open("/");
+    while (true)
+    {
+      File entry = root.openNextFile();
+
+      if (!entry)
+        break;
+
+      if (!entry.isDirectory())
+      {
+        client.print("<p><a href=\"");
+        client.print(entry.name());
+        client.print("\">");
+        client.print(entry.name());
+        client.println("</p>");
+      }
+      entry.close();
+    }
+    root.close();
+
     client.print("</p></body></html>");
 
     // The HTTP response ends with another blank line:
