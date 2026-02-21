@@ -777,7 +777,9 @@ void show_file(WiFiClient client, const char *name)
     {
       while (file.available())
       {
-        client.write(file.read());
+        char buf[256];
+        int len = file.read(buf, 256);
+        client.write(buf, len);
       }
       file.close();
     }
