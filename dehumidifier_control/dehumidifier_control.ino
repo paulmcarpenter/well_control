@@ -10,6 +10,7 @@
 #include <U8g2lib.h>
 #include "RTC.h"
 #include <NTPClient.h>
+#include <EEPROM.h>
 
 U8G2_SH1106_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0);
 
@@ -47,6 +48,14 @@ Adafruit_MCP23X17 mcp;
 
 WiFiUDP Udp; // A UDP instance to let us send and receive packets over UDP
 NTPClient timeClient(Udp);
+
+#define EEPROM_ADDR_TARGET_HUMIDITY_FAN 0
+#define EEPROM_ADDR_TARGET_HUMIDITY_DEHUMIDIFIER 1
+#define DEFAULT_TARGET_HUMIDITY_FAN 50
+#define DEFAULT_TARGET_HUMIDITY_DEHUMIDIFIER 65
+
+int target_humidity_fan = 0; // Run fan if possible to get humidity of 50%
+int target_humidity_dehumidifier = 0; // Run dehumidifier to get this humidity
 
 
 void setTimeRTC() {
@@ -161,6 +170,26 @@ void setup() {
 #endif
 
   next_write_to_sd = millis();
+
+   target_humidity_fan = EEPROM.read(EEPROM_ADDR_TARGET_HUMIDITY_FAN);
+   if (target_humidity_fan < 0 || target_humidity_fan > 100) {
+      Serial.println("Write EEPROM target_humidity_fan\n");
+      EEPROM.write(EEPROM_ADDR_TARGET_HUMIDITY_FAN, DEFAULT_TARGET_HUMIDITY_FAN);
+      target_humidity_fan = DEFAULT_TARGET_HUMIDITY_FAN;
+    }
+
+   target_humidity_dehumidifier = EEPROM.read(EEPROM_ADDR_TARGET_HUMIDITY_DEHUMIDIFIER);
+   if (target_humidity_dehumidifier < 0 || target_humidity_dehumidifier > 100) {
+      Serial.println("Write EEPROM target_humidity_dehumidifier\n");
+      EEPROM.write(EEPROM_ADDR_TARGET_HUMIDITY_FAN, DEFAULT_TARGET_HUMIDITY_DEHUMIDIFIER);
+      target_humidity_dehumidifier = DEFAULT_TARGET_HUMIDITY_DEHUMIDIFIER;
+    }
+
+    Serial.print("Target humidities: ");
+    Serial.print(target_humidity_fan);
+    Serial.print(" ");
+    Serial.println(target_humidity_dehumidifier);
+
 
 }
 
