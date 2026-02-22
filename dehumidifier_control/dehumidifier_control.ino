@@ -620,7 +620,23 @@ void write_to_sd()
     RTCTime currentTime;
     RTC.getTime(currentTime); 
 
+    char filename[128];
     char buf[128];
+
+    sprintf(filename, "/%4d",
+          currentTime.getYear()
+          );
+    SD.mkdir(filename);
+    sprintf(filename, "/%4d/%02d",
+          currentTime.getYear(),
+          Month2int(currentTime.getMonth())
+          );
+    SD.mkdir(filename);
+    sprintf(filename, "/%4d/%02d/%02d.CSV",
+          currentTime.getYear(),
+          Month2int(currentTime.getMonth()),
+          currentTime.getDayOfMonth()
+          );
 
     sprintf(buf, "%4d,%02d,%02d,%02d,%02d,%02d,%f,%f,%f,%f",
           currentTime.getYear(),
@@ -631,7 +647,11 @@ void write_to_sd()
           currentTime.getSeconds(),
           temp, humidity, temp_ext, humidity_ext);
 
-    File f = SD.open("log.csv", FILE_WRITE);
+    bool existed = SD.exists(filename);
+    File f = SD.open(filename, FILE_WRITE);
+    if (!existed) {
+      f.println("year,month,day,hour,min,sec,temp_int,humidity_int,temp_ext,humidity_ext");
+    }
 
     f.println(buf);
     f.close();
@@ -756,6 +776,39 @@ void update_force_screen()
     u8g2.sendBuffer();
 }
 
+void html_directory(WiFiClient client, File root, const char *dirname)
+{
+    Serial.print("html_directory: ");
+    Serial.println(dirname);
+    while (true)
+    {
+      File entry = root.openNextFile();
+
+      if (!entry)
+        break;
+
+      // if (!entry.isDirectory())
+      {
+        Serial.print("Found ");
+        Serial.println(entry.name());
+        client.print("<p><a href=\"http://");
+        IPAddress ip = WiFi.localIP();
+        client.print(ip);
+        client.print("/");
+        client.print(dirname);
+        if (dirname[0] != 0) {
+          client.print("/");
+        }
+        client.print(entry.name());
+        client.print("\">");
+        client.print(entry.name());
+        client.println("</p>");
+      }
+      entry.close();
+    }
+    root.close();
+}
+
 void show_index_html(WiFiClient client)
 {
    // HTTP headers always start with a response code (e.g. HTTP/1.1 200 OK)
@@ -777,27 +830,11 @@ void show_index_html(WiFiClient client)
     sprintf(buf, "%.1fC %.1f%% Dew %.1f", temp_ext, humidity_ext, dew);
     client.print(buf);
     client.println("</p>");
+
     File root;
     root = SD.open("/");
-    while (true)
-    {
-      File entry = root.openNextFile();
-
-      if (!entry)
-        break;
-
-      if (!entry.isDirectory())
-      {
-        client.print("<p><a href=\"");
-        client.print(entry.name());
-        client.print("\">");
-        client.print(entry.name());
-        client.println("</p>");
-      }
-      entry.close();
-    }
-    root.close();
-
+    html_directory(client, root, "");
+   
     client.print("</p></body></html>");
 
     // The HTTP response ends with another blank line:
@@ -811,18 +848,37 @@ void show_file(WiFiClient client, const char *name)
 
     Serial.print("Reading file: ");
     Serial.println(name);
+    if (!SD.exists(name)) {
+        client.println("HTTP/1.1 404 Not Found");
+        client.println("Connection: close");
+        client.println();
+        return;
+    }
 
-    client.println("HTTP/1.1 200 OK");
-    client.println("Content-type:text/plain");
-    client.println();
-    File file = SD.open(name, FILE_READ);
-    if (file)
-    {
-      while (file.available())
-      {
-        char buf[256];
-        int len = file.read(buf, 256);
-        client.write(buf, len);
+    File file = SD.open(name); // , FILE_READ);
+    if (file) {
+      if (file.isDirectory()) {
+        // Directory
+        client.println("HTTP/1.1 200 OK");
+        client.println("Content-type:text/html");
+        client.println();
+        client.println("<html><body>");
+        html_directory(client, file, name);
+        client.print("</p></body></html>");
+
+        // The HTTP response ends with another blank line:
+        client.println();
+      } else {
+        // Normal file
+        client.println("HTTP/1.1 200 OK");
+        client.println("Content-type:text/plain");
+        client.println();
+        while (file.available())
+        {
+          char buf[256];
+          int len = file.read(buf, 256);
+          client.write(buf, len);
+        }
       }
       file.close();
     }
