@@ -8,7 +8,8 @@
 #include <Adafruit_SHT31.h>     // temperature and humidity
 #include <Adafruit_MCP23X17.h>  // I2C buttons
 #include <U8g2lib.h>
-
+#include "RTC.h"
+#include <NTPClient.h>
 
 U8G2_SH1106_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0);
 
@@ -22,6 +23,8 @@ WiFiServer server(80);
 
 ArduinoLEDMatrix matrix;
 Adafruit_SHT31 sht31 = Adafruit_SHT31();
+
+long next_write_to_sd = 0;
 
 // Display size
 #define SCREEN_WIDTH 128
@@ -41,6 +44,32 @@ Adafruit_MCP23X17 mcp;
 #define SPI_CS_PIN 10
 
 #define WIFI
+
+WiFiUDP Udp; // A UDP instance to let us send and receive packets over UDP
+NTPClient timeClient(Udp);
+
+
+void setTimeRTC() {
+  RTC.begin();
+  Serial.println("\nStarting connection to server...");
+  timeClient.begin();
+  timeClient.update();
+
+  // Get the current date and time from an NTP server and convert
+  // it to UTC +1 by passing the time zone offset in hours.
+  // You may change the time zone offset to your local one.
+  auto timeZoneOffsetHours = 1;
+  auto unixTime = timeClient.getEpochTime() + (timeZoneOffsetHours * 3600);
+  Serial.print("Unix time = ");
+  Serial.println(unixTime);
+  RTCTime timeToSet = RTCTime(unixTime);
+  RTC.setTime(timeToSet);
+
+  // Retrieve the date and time from the RTC and print them
+  RTCTime currentTime;
+  RTC.getTime(currentTime); 
+  Serial.println("The RTC was just set to: " + String(currentTime));
+}
 
 void setup() {
   // put your setup code here, to run once:
@@ -130,6 +159,8 @@ void setup() {
   }*/
 
 #endif
+
+  next_write_to_sd = millis();
 
 }
 
@@ -586,10 +617,22 @@ float humidity_ext = 37;
 
 void write_to_sd()
 {
+    RTCTime currentTime;
+    RTC.getTime(currentTime); 
+
     char buf[128];
+
+    sprintf(buf, "%4d,%02d,%02d,%02d,%02d,%02d,%f,%f,%f,%f",
+          currentTime.getYear(),
+          Month2int(currentTime.getMonth()),
+          currentTime.getDayOfMonth(),
+          currentTime.getHour(),
+          currentTime.getMinutes(),
+          currentTime.getSeconds(),
+          temp, humidity, temp_ext, humidity_ext);
+
     File f = SD.open("log.csv", FILE_WRITE);
 
-    sprintf(buf, "%f,%f,%f,%f", temp, humidity, temp_ext, humidity_ext);
     f.println(buf);
     f.close();
     Serial.print("Write to log: ");
@@ -856,8 +899,6 @@ int button2 = 0;
 int server_begun = 0;
 int cc = 0;
 
-long next_write_to_sd = 0;
-
 void loop() {
 
   if (server_begun) {
@@ -899,10 +940,13 @@ void loop() {
     humidity = sht31.readHumidity();           // %RH
   }
 
-  long delta = millis() - next_write_to_sd;
-  if (delta >= 0) {
-    write_to_sd();
-    next_write_to_sd = millis() + 60 * 1000;
+  if (server_begun) {
+    // Need time set up via NTP
+    long delta = millis() - next_write_to_sd;
+    if (delta >= 0) {
+      write_to_sd();
+      next_write_to_sd = millis() + 60 * 1000;
+    }
   }
 
   int change_screen_state = 0;
@@ -1038,6 +1082,8 @@ void loop() {
   } else {
     IPAddress ip = WiFi.localIP();
     if (!server_begun && ip[0] != 0) {
+      setTimeRTC();
+
       Serial.println("Start server with IP = ");
       Serial.println(ip);
       Serial.println("Wait 1 second for WiFi to stabilize?");
