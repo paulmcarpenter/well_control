@@ -23,7 +23,8 @@ int wifi_status = WL_IDLE_STATUS;
 WiFiServer server(80);
 
 ArduinoLEDMatrix matrix;
-Adafruit_SHT31 sht31 = Adafruit_SHT31();
+Adafruit_SHT31 sht31interior = Adafruit_SHT31();
+Adafruit_SHT31 sht31exterior = Adafruit_SHT31();
 
 long next_write_to_sd = 0;
 
@@ -100,13 +101,20 @@ void setup() {
   show_canvas(123, 1);
 
   // Set up interior SHT31-D for humidity and temperature
-  if (!sht31.begin(0x44)) {
+  if (!sht31interior.begin(0x44)) {
     Serial.println("Couldn't find interior SHT31 at 0x44");
-    Serial.println("Try changing to 0x45 if your board supports it.");
     while (1) delay(100);
   }
 
-  Serial.println("SHT31 found!");
+  Serial.println("Interior SHT31 found!");
+
+    // Set up exterior SHT31-D for humidity and temperature
+  if (!sht31exterior.begin(0x45)) {
+    Serial.println("Couldn't find exterior SHT31 at 0x45");
+    while (1) delay(100);
+  }
+
+  Serial.println("Exterior SHT31 found!");
 
   // === Buttons
   // Default address 0x20
@@ -718,7 +726,10 @@ void update_main_screen()
     u8g2.drawStr(12,23,buf);
 
     u8g2.setFont(u8g2_font_5x7_tf);
-    u8g2.drawStr(12,63,"Out: 11.3C 37%");
+    t = (int)(temp_ext*10);
+    sprintf(buf, "Out: %d.%dC %d%%", t/10, t%10, (int)humidity_ext);
+    u8g2.drawStr(12,63,buf);
+
     draw_log(30, 47);
     // u8g2.drawFrame(0,16,128,48);
     update_icons(1 /* include_menu*/);
@@ -1021,8 +1032,10 @@ void loop() {
 
   if (counter_log == 0 || counter_disp == 0) {
     // Get humidity and temperature
-    temp = sht31.readTemperature();  // °C
-    humidity = sht31.readHumidity();           // %RH
+    temp = sht31interior.readTemperature();  // °C
+    humidity = sht31interior.readHumidity();           // %RH
+    temp_ext = sht31exterior.readTemperature();  // °C
+    humidity_ext = sht31exterior.readHumidity();           // %RH
   }
 
   if (server_begun) {
