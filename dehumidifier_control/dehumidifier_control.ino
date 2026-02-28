@@ -34,6 +34,7 @@ Adafruit_SHT31 sht31exterior = Adafruit_SHT31();
 long next_write_to_sd = 0;
 long next_update_state = 0;
 long next_turn_off_wifi = 0;
+long next_update_log = 0;
 bool setRTC = 0;
 
 // Display size
@@ -240,6 +241,7 @@ void setup() {
 
   next_write_to_sd = millis();
   next_update_state = millis();
+  next_update_log = millis();
 
     loadConfig();
     printConfig();
@@ -990,7 +992,6 @@ void handle_web_server()
 
 
 int counter_disp = 0;
-int counter_log = 0;
 int counter_wifi = 0;
 int screen_state = 0;
 int button0 = 0;
@@ -1025,7 +1026,15 @@ void loop() {
       }
   }
 
-  if (counter_log == 0 || counter_disp == 0 || update_state) {
+  bool do_update_log = 0;
+  delta = millis() - next_update_log;
+  if (delta >= 0) {
+    do_update_log = 1;
+    int interval = 24 * 60 * 60 * 1000 / LOG_LEN;
+    next_update_log = millis() + interval;
+  } 
+
+  if (update_log || counter_disp == 0 || update_state) {
     // Get humidity and temperature
     temp = sht31interior.readTemperature();  // °C
     humidity = sht31interior.readHumidity();  // %RH
@@ -1102,12 +1111,10 @@ void loop() {
 
   int change_screen_state = 0;
 
-  if (counter_log == 0) {
+  if (do_update_log) {
     update_log(temp, humidity);
-    counter_log = 1;
     change_screen_state = 1;
   }
-  counter_log --;
 
   bool pressed0 = !mcp.digitalRead(BUTTON0_PIN);
   bool pressed1 = !mcp.digitalRead(BUTTON1_PIN);
