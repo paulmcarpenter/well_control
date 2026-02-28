@@ -61,8 +61,8 @@ NTPClient timeClient(Udp);
 struct Config {
   uint32_t magic;              // used to detect "initialized"
   uint16_t version;            // schema version
-  uint16_t lightThresholdOn;     // e.g., 0..1023 or 0..16383 depending on your ADC mapping
-  uint16_t lightThresholdOff;
+  int lightThresholdOn;     // e.g., 0..1023 or 0..16383 depending on your ADC mapping
+  int lightThresholdOff;
   int humidityTargetFanOn;
   int humidityTargetFanOff;
   int humidityTargetDehumidifierOn;
@@ -72,7 +72,7 @@ struct Config {
 };
 
 static constexpr uint32_t CFG_MAGIC = 0xC0FFEE42;
-static constexpr uint16_t CFG_VERSION = 2;
+static constexpr uint16_t CFG_VERSION = 1;
 static constexpr int EEPROM_CONFIG_ADDR = 0;
 
 #define EEPROM_ADDR_TARGET_HUMIDITY_FAN 0
@@ -765,7 +765,44 @@ void show_index_html(WiFiClient client)
     root = SD.open("/");
     html_directory(client, root, "");
    
-    client.print("</p></body></html>");
+    client.print("</p><p><a href=\"config.html\">Config</a></p></body></html>");
+
+    // The HTTP response ends with another blank line:
+    client.println();
+}
+
+
+
+  int minTimeOn;   // Seconds
+  int minTimeOff;   // Seconds
+
+void show_config(WiFiClient client)
+{
+    client.println("HTTP/1.1 200 OK");
+    client.println("Content-type:text/html");
+    client.println();
+    
+    client.println("<html><body>");
+    client.println("<form method='POST' action='/save'>");
+    client.println("<label>Light threshold on</label><br>");
+    client.println("<input name='light_threshold_on' type='number' min='0' max='16383' value='" + String(cfg.lightThresholdOn) + "'><br>");
+    client.println("<label>Light threshold off</label><br>");
+    client.println("<input name='light_threshold_off' type='number' min='0' max='16383' value='" + String(cfg.lightThresholdOff) + "'><br>");
+    client.println("<label>Humidify target fan on</label><br>");
+    client.println("<input name='humidity_target_fan_on' type='number' min='0' max='100' value='" + String(cfg.humidityTargetFanOn) + "'><br>");
+    client.println("<label>Humidity target fan  on</label><br>");
+    client.println("<input name='humidity_target_fan_off' type='number' min='0' max='100' value='" + String(cfg.humidityTargetFanOff) + "'><br>");
+    client.println("<label>Humidify target dehumidifier on</label><br>");
+    client.println("<input name='humidity_target_dehumidifier_on' type='number' min='0' max='100' value='" + String(cfg.humidityTargetDehumidifierOn) + "'><br>");
+    client.println("<label>Humidity target dehumidifier  on</label><br>");
+    client.println("<input name='humidity_target_dehumidifier_off' type='number' min='0' max='100' value='" + String(cfg.humidityTargetDehumidifierOff) + "'><br>");
+    client.println("<label>Min time on (seconds))</label><br>");
+    client.println("<input name='min_time_on' type='number' min='1' max='10000' value='" + String(cfg.minTimeOn) + "'><br>");
+    client.println("<label>Min time off (seconds))</label><br>");
+    client.println("<input name='min_time_off' type='number' min='1' max='10000' value='" + String(cfg.minTimeOff) + "'><br>");
+    client.println("<input type='submit' value='Submit'>");
+    client.println("</form>");
+    client.println("</body></html>");
 
     // The HTTP response ends with another blank line:
     client.println();
@@ -815,6 +852,67 @@ void show_file(WiFiClient client, const char *name)
     client.println();
 }
 
+typedef struct  {
+  const char *label;
+  int *valptr;
+} ConfigLabel;
+
+#define NUM_CONFIG_LABELS 8
+ConfigLabel configLabels[NUM_CONFIG_LABELS] = {
+  { "light_threshold_on", &cfg.lightThresholdOn },
+  { "light_threshold_off", &cfg.lightThresholdOff },
+  { "humidity_target_fan_on", &cfg.humidityTargetFanOn },
+  { "humidity_target_fan_off", &cfg.humidityTargetFanOff },
+  { "humidity_target_dehumidifier_on", &cfg.humidityTargetDehumidifierOn },
+  { "humidity_target_dehumidifier_off", &cfg.humidityTargetDehumidifierOff },
+  { "min_time_on", &cfg.minTimeOn },
+  { "min_time_off", &cfg.minTimeOff }
+};
+
+void parseConfig(String line)
+{
+    const char *p = line.c_str();
+    while (*p != 0) {
+        String label = "";
+        String valstr = "";
+        const char *q = p;
+        while (*q && *q != '=' && *q != '&' ) {
+          label = label + *q;
+          q++;
+        }
+        // p..q is the name
+        if (*q == '=') {
+          const char *r = q+1;
+          while (*r && *r != '&') {
+            valstr = valstr + *r;
+            r++;
+          }
+          if (*r) {
+            p = r+1;
+          }
+          int i;
+          Serial.print("Set config ");
+          Serial.print(label);
+          Serial.print(" to ");
+          Serial.println(valstr);
+
+          for(i = 0; i < NUM_CONFIG_LABELS; i++) {
+              if (strcmp(label.c_str(), configLabels[i].label) == 0) {
+                  Serial.print("Set with current value ");
+                  Serial.println(*configLabels[i].valptr);
+                  break;
+              }
+          }
+          if (i == NUM_CONFIG_LABELS) {
+            Serial.println("Not found");
+          }
+          p = r;
+        } else {
+          p = q; // Shouldn't happen
+        }
+    }
+}
+
 void handle_web_server()
 {
   #ifdef USE_MATRIX
@@ -831,12 +929,13 @@ void handle_web_server()
   #endif /* USE_MATRIX */
 
   WiFiClient client = server.available();   // listen for incoming clients
+  bool setConfig = 0;
 
   if (client) {                             // if you get a client,
     Serial.println("new client");           // print a message out the serial port
     String currentLine = "";                // make a String to hold incoming data from the client
-    while (client.connected()) {            // loop while the client's connected
-      if (client.available()) {             // if there's bytes to read from the client,
+    while (client.connected() &&            // loop while the client's connected
+           client.available()) {             // if there's bytes to read from the client,
         char c = client.read();             // read a byte, then
         Serial.write(c);                    // print it out to the serial monitor
         if (c == '\n') {                    // if the byte is a newline character
@@ -846,7 +945,6 @@ void handle_web_server()
             break;
           } else {    // if you got a newline, then clear currentLine:
             if (currentLine.startsWith("GET /")) {
-
               char filename[256];
               const char *p = currentLine.c_str() + 5;
               char *q = filename;
@@ -857,19 +955,40 @@ void handle_web_server()
               if (filename[0] == 0) {
                 Serial.println("Show index.html");
                 show_index_html(client);
+              } else if (strcmp(filename, "config.html") == 0) {
+                Serial.println("Show config");
+                show_config(client);
               } else {
                 Serial.print("Show file:");
                 Serial.println(filename);
                 show_file(client, filename);
               }
-            }
+            } else if (currentLine.startsWith("POST /save")) {
+                Serial.print("Set config:");
+                setConfig = 1;
+            } 
             currentLine = "";
           }
         } else if (c != '\r') {  // if you got anything else but a carriage return character,
           currentLine += c;      // add it to the end of the currentLine
         }
-      }
     }
+    if (setConfig) {
+      Serial.println("Read body");
+     while (client.connected() &&            // loop while the client's connected
+            client.available()) {  
+        char c = client.read();             // read a byte, then
+        Serial.write(c);                    // print it out to the serial monitor
+        if (c == '\n') {                    // if the byte is a newline character
+          break;
+        } else if (c != '\r') {
+          currentLine += c;
+        }
+     }
+     Serial.println("Done read body");
+     parseConfig(currentLine);
+    }
+
     // close the connection:
     client.stop();
     Serial.println("client disconnected");
@@ -889,7 +1008,6 @@ bool display_on = 1;
 int cc = 0;
 
 void loop() {
-
 
   if (server_begun) {
       handle_web_server();
@@ -967,8 +1085,8 @@ void loop() {
           next_update_state = millis() + 1000 * cfg.minTimeOn;
           on_fan = 1;
         } else {
-          Serial.print("Keep fan ");
-          Serial.println(on_fan ? "on" : "off");
+          // Serial.print("Keep fan ");
+          // Serial.println(on_fan ? "on" : "off");
           next_update_state = millis() + 1000;
         }
       } else {
@@ -991,8 +1109,8 @@ void loop() {
           next_update_state = millis() + 1000 * cfg.minTimeOn;
           on_dehumidifier = 1;
         } else {
-          Serial.print("Keep dehumidifier ");
-          Serial.println(on_dehumidifier ? "on" : "off");
+          // Serial.print("Keep dehumidifier ");
+          // Serial.println(on_dehumidifier ? "on" : "off");
           next_update_state = millis() + 1000;
         }
       }
@@ -1175,7 +1293,8 @@ void loop() {
       delay(1000);
       Serial.println("Start web server");
       server_begun = 1;
-      server.begin();                           // start the web server on port 80
+      server.begin();  
+                               // start the web server on port 80
     }
   }
 #endif
