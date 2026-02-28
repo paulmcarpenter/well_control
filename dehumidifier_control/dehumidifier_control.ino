@@ -236,7 +236,7 @@ void printWifiStatus() {
 }
 #endif
 
-byte zero[6][4] = {
+const byte zero[6][4] PROGMEM = {
   { 0, 0, 0, 0 },
   { 0, 0, 1, 0 },
   { 0, 1, 0, 1 },
@@ -245,7 +245,7 @@ byte zero[6][4] = {
   { 0, 0, 1, 0 }
 };
 
-byte one[6][4] = {
+const byte one[6][4] PROGMEM = {
   { 0, 0, 0, 0 },
   { 0, 0, 1, 0 },
   { 0, 1, 1, 0 },
@@ -254,7 +254,7 @@ byte one[6][4] = {
   { 0, 1, 1, 1 }
 };
 
-byte two[6][4] = {
+const byte two[6][4] PROGMEM = {
   { 0, 0, 0, 0 },
   { 0, 1, 1, 0 },
   { 0, 0, 0, 1 },
@@ -272,7 +272,7 @@ byte three[6][4] = {
   { 0, 1, 1, 0 }
 };
 
-byte four[6][4] = {
+const byte four[6][4] PROGMEM = {
   { 0, 0, 0, 0 },
   { 0, 1, 0, 1 },
   { 0, 1, 0, 1 },
@@ -281,7 +281,7 @@ byte four[6][4] = {
   { 0, 0, 0, 1 }
 };
 
-byte five[6][4] = {
+const byte five[6][4] PROGMEM = {
   { 0, 0, 0, 0 },
   { 0, 1, 1, 1 },
   { 0, 1, 0, 0 },
@@ -290,7 +290,7 @@ byte five[6][4] = {
   { 0, 1, 1, 0 }
 };
 
-byte six[6][4] = {
+const byte six[6][4] PROGMEM = {
   { 0, 0, 0, 0 },
   { 0, 0, 1, 1 },
   { 0, 1, 0, 0 },
@@ -299,7 +299,7 @@ byte six[6][4] = {
   { 0, 0, 1, 0 }
 };
 
-byte seven[6][4] = {
+const byte seven[6][4] PROGMEM = {
   { 0, 0, 0, 0 },
   { 0, 1, 1, 1 },
   { 0, 0, 0, 1 },
@@ -308,7 +308,7 @@ byte seven[6][4] = {
   { 0, 0, 1, 0 }
 };
 
-byte eight[6][4] = {
+const byte eight[6][4] PROGMEM = {
   { 0, 0, 0, 0 },
   { 0, 0, 1, 0 },
   { 0, 1, 0, 1 },
@@ -317,7 +317,7 @@ byte eight[6][4] = {
   { 0, 0, 1, 0 }
 };
 
-byte nine[6][4] = {
+const byte nine[6][4] PROGMEM = {
   { 0, 0, 0, 0 },
   { 0, 0, 1, 0 },
   { 0, 1, 0, 1 },
@@ -326,7 +326,7 @@ byte nine[6][4] = {
   { 0, 0, 0, 1 }
 };
 
-byte dot[6][4] = {
+const byte dot[6][4] PROGMEM = {
   { 0, 0, 0, 0 },
   { 0, 0, 0, 0 },
   { 0, 0, 0, 0 },
@@ -335,8 +335,7 @@ byte dot[6][4] = {
   { 0, 0, 0, 1 }
 };
 
-
-byte empty[6][4] = {
+const byte empty[6][4] PROGMEM = {
   { 0, 0, 0, 0 },
   { 0, 0, 0, 0 },
   { 0, 0, 0, 0 },
@@ -345,10 +344,10 @@ byte empty[6][4] = {
   { 0, 0, 0, 0 }
 };
 
-byte (*numbers[12])[6][4] = {&zero, &one, &two, &three, &four, &five, &six, &seven, &eight, &nine, &empty, &dot};
+const byte (*numbers[12])[6][4] = {&zero, &one, &two, &three, &four, &five, &six, &seven, &eight, &nine, &empty, &dot};
 
 
-byte heart[8][12] = {
+const byte heart[8][12] PROGMEM = {
   { 0, 0, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0 },
   { 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0 },
   { 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0 },
@@ -359,8 +358,7 @@ byte heart[8][12] = {
   { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
 };
 
-
-byte happy[8][12] = {
+const byte happy[8][12] PROGMEM = {
   { 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0 },
   { 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0 },
   { 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0 },
