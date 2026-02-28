@@ -889,6 +889,8 @@ void parseConfig(String line)
           }
           if (*r) {
             p = r+1;
+          } else {
+            p = r;
           }
           int i;
           Serial.print("Set config ");
@@ -898,19 +900,19 @@ void parseConfig(String line)
 
           for(i = 0; i < NUM_CONFIG_LABELS; i++) {
               if (strcmp(label.c_str(), configLabels[i].label) == 0) {
-                  Serial.print("Set with current value ");
-                  Serial.println(*configLabels[i].valptr);
+                  *configLabels[i].valptr = atoi(valstr.c_str());
                   break;
               }
           }
           if (i == NUM_CONFIG_LABELS) {
             Serial.println("Not found");
           }
-          p = r;
         } else {
           p = q; // Shouldn't happen
         }
     }
+    saveConfig();
+    printConfig();
 }
 
 void handle_web_server()
@@ -987,6 +989,7 @@ void handle_web_server()
      }
      Serial.println("Done read body");
      parseConfig(currentLine);
+      show_index_html(client);
     }
 
     // close the connection:
