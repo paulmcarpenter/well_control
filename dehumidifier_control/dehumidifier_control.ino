@@ -226,18 +226,6 @@ void setup() {
 
   Serial.println("SD initialization done.");
 
-  #if 0
-  File file = SD.open("tmp.txt", FILE_READ);
-  if (file)
-  {
-    Serial.println("Reading file:");
-    while (file.available())
-    {
-      Serial.write(file.read());
-    }
-    file.close();
-  }
-  #endif
 
 #ifdef WIFI
   String fv = WiFi.firmwareVersion();
