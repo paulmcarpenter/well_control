@@ -1,3 +1,5 @@
+#ifdef USE_MATRIX
+
 #include "Arduino_LED_Matrix.h"
 
 ArduinoLEDMatrix matrix;
@@ -176,3 +178,4 @@ void show_canvas(int number, int with_dot)
   matrix.renderBitmap(canvas, 8, 12);
 }
 
+#endif /* USE_MATRIX */

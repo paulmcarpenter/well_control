@@ -12,6 +12,7 @@
 #include <EEPROM.h>
 #include <BH1750.h>
 
+// #define USE_MATRIX
 #include "matrix_display.h"
 
 BH1750 lightMeter;
@@ -103,8 +104,10 @@ void setup() {
   u8g2.begin();
   u8g2.sendF("c", 0xA7);  // invert black/white
   
+  #ifdef USE_MATRIX
   matrix.begin();
   show_canvas(123, 1);
+  #endif USE_MATRIX
 
   // Set up interior SHT31-D for humidity and temperature
   if (!sht31interior.begin(0x44)) {
@@ -346,9 +349,10 @@ const uint8_t icon_menu_16x16[] PROGMEM = {
   0b00000000, 0b00000000
 };
 
+#ifdef USE_MATRIX
+int counter_matrix = 0;
+#endif
 
-
-int counter = 0;
 int part = 0;
 int show_ip = 1;
 int show_disp = 1;
@@ -754,16 +758,18 @@ void show_file(WiFiClient client, const char *name)
 
 void handle_web_server()
 {
+  #ifdef USE_MATRIX
  if (show_ip) {
-    if (counter == 0) {
-        counter = 10;
+    if (counter_matrix == 0) {
+        counter_matrix = 10;
 
         IPAddress ip = WiFi.localIP();
         show_canvas(ip[part], part != 3);
         part = (part + 1) % 4;
     }
-    counter --;
+    counter_matrix --;
   }
+  #endif /* USE_MATRIX */
 
   WiFiClient client = server.available();   // listen for incoming clients
 
