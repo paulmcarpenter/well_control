@@ -417,6 +417,9 @@ int force_fan = 0;
 int force_dehumidifier = 0;
 unsigned long unforce_time = 0; 
 
+int last_on_fan = 0; // write to SD whenever values change
+int last_on_dehumidifier = 0;
+
 #define LOG_X_MIN 19
 #define LOG_LEN 72
 
@@ -561,19 +564,20 @@ void write_to_sd()
           currentTime.getDayOfMonth()
           );
 
-    sprintf(buf, "%4d,%02d,%02d,%02d,%02d,%02d,%f,%f,%f,%f",
+    sprintf(buf, "%4d,%02d,%02d,%02d,%02d,%02d,%f,%f,%f,%f,%d,%d",
           currentTime.getYear(),
           Month2int(currentTime.getMonth()),
           currentTime.getDayOfMonth(),
           currentTime.getHour(),
           currentTime.getMinutes(),
           currentTime.getSeconds(),
-          temp, humidity, temp_ext, humidity_ext);
+          temp, humidity, temp_ext, humidity_ext,
+          on_fan, on_dehumidifier);
 
     bool existed = SD.exists(filename);
     File f = SD.open(filename, FILE_WRITE);
     if (!existed) {
-      f.println("year,month,day,hour,min,sec,temp_int,humidity_int,temp_ext,humidity_ext");
+      f.println("year,month,day,hour,min,sec,temp_int,humidity_int,temp_ext,humidity_ext,on_fan,on_dehumidifier");
     }
 
     f.println(buf);
@@ -902,7 +906,11 @@ void loop() {
   bool update_state = 0;
   long delta = millis() - next_update_state;
   if (delta >= 0) {
-      update_state = 1;
+      if (force_fan == 0 && force_dehumidifier == 0) {
+        update_state = 1;
+      } else {
+        next_update_state = millis() + 1000; // check again in one second
+      }
   }
   /*
   if (counter_state == 0) {
@@ -992,7 +1000,9 @@ void loop() {
   if (server_begun) {
     // Need time set up via NTP
     long delta = millis() - next_write_to_sd;
-    if (delta >= 0) {
+    if (delta >= 0 || on_fan != last_on_fan || on_dehumidifier != last_on_dehumidifier) {
+      last_on_fan = on_fan;
+      last_on_dehumidifier = on_dehumidifier;
       write_to_sd();
       next_write_to_sd = millis() + 60 * 1000;
     }
