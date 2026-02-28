@@ -27,7 +27,6 @@ int led =  LED_BUILTIN;
 int wifi_status = WL_IDLE_STATUS;
 WiFiServer server(80);
 
-
 Adafruit_SHT31 sht31interior = Adafruit_SHT31();
 Adafruit_SHT31 sht31exterior = Adafruit_SHT31();
 
@@ -57,6 +56,24 @@ Adafruit_MCP23X17 mcp;
 WiFiUDP Udp; // A UDP instance to let us send and receive packets over UDP
 NTPClient timeClient(Udp);
 
+// ---- Config stored in EEPROM ----
+struct Config {
+  uint32_t magic;              // used to detect "initialized"
+  uint16_t version;            // schema version
+  uint16_t lightThresholdOn;     // e.g., 0..1023 or 0..16383 depending on your ADC mapping
+  uint16_t lightThresholdOff;
+  int humidityTargetFanOn;
+  int humidityTargetFanOff;
+  int humidityTargetDehumidifierOn;
+  int humidityTargetDehumidifierOff;
+  int minTimeOn;   // Seconds
+  int minTimeOff;   // Seconds
+};
+
+static constexpr uint32_t CFG_MAGIC = 0xC0FFEE42;
+static constexpr uint16_t CFG_VERSION = 1;
+static constexpr int EEPROM_CONFIG_ADDR = 0;
+
 #define EEPROM_ADDR_TARGET_HUMIDITY_FAN 0
 #define EEPROM_ADDR_TARGET_HUMIDITY_DEHUMIDIFIER 1
 #define DEFAULT_TARGET_HUMIDITY_FAN 50
@@ -64,6 +81,57 @@ NTPClient timeClient(Udp);
 
 int target_humidity_fan = 0; // Run fan if possible to get humidity of 50%
 int target_humidity_dehumidifier = 0; // Run dehumidifier to get this humidity
+Config cfg;
+
+void setDefaultConfig() {
+  cfg.magic = CFG_MAGIC;
+  cfg.version = CFG_VERSION;
+  cfg.lightThresholdOn = 600;
+  cfg.lightThresholdOff = 700;
+  cfg.humidityTargetFanOn = 45;
+  cfg.humidityTargetFanOff = 35;
+  cfg.humidityTargetDehumidifierOn = 75;
+  cfg.humidityTargetDehumidifierOff = 70;
+  cfg.minTimeOn = 60; // seconds
+  cfg.minTimeOff = 60; // seconds
+}
+
+void loadConfig() {
+  EEPROM.get(EEPROM_CONFIG_ADDR, cfg);
+  if (cfg.magic != CFG_MAGIC || cfg.version != CFG_VERSION) {
+    setDefaultConfig();
+    Serial.println("Set default config");
+    EEPROM.put(EEPROM_CONFIG_ADDR, cfg); // write defaults once
+  }
+}
+
+void saveConfig() {
+  // EEPROM.put() only writes bytes that changed (like update), reducing wear.
+  EEPROM.put(EEPROM_CONFIG_ADDR, cfg);
+}
+
+void printConfig() {
+  Serial.print("magic: ");
+  Serial.println(cfg.magic);
+  Serial.print("version: ");
+  Serial.println(cfg.version);
+  Serial.print("lightThresholdOn:");
+  Serial.println(cfg.lightThresholdOn);
+  Serial.print("lightThresholdOff:");
+  Serial.println(cfg.lightThresholdOff);
+  Serial.print("humidityTargetFanOn: ");
+  Serial.println(cfg.humidityTargetFanOn);
+  Serial.print("humidityTargetFanOff: ");
+  Serial.println(cfg.humidityTargetFanOff);
+  Serial.print("humidityTargetDehumidifierOn: ");
+  Serial.println(cfg.humidityTargetDehumidifierOn);
+  Serial.print("humidityTargetDehumidifierOff: ");
+  Serial.println(cfg.humidityTargetDehumidifierOff);
+  Serial.print("minTimeOn: ");
+  Serial.println(cfg.minTimeOn); // seconds
+  Serial.print("minTimeOff: ");
+  Serial.println(cfg.minTimeOff); // seconds
+}
 
 
 void setTimeRTC() {
@@ -94,6 +162,7 @@ void setup() {
   while (!Serial) {
     ; // wait for serial port to connect. Needed for native USB port only
   }
+  delay(1000); // to not lose serial
 
   printf("Hello from the Arduino\n");
    // Initialize display
@@ -188,24 +257,8 @@ void setup() {
 
   next_write_to_sd = millis();
 
-   target_humidity_fan = EEPROM.read(EEPROM_ADDR_TARGET_HUMIDITY_FAN);
-   if (target_humidity_fan < 0 || target_humidity_fan > 100) {
-      Serial.println("Write EEPROM target_humidity_fan\n");
-      EEPROM.write(EEPROM_ADDR_TARGET_HUMIDITY_FAN, DEFAULT_TARGET_HUMIDITY_FAN);
-      target_humidity_fan = DEFAULT_TARGET_HUMIDITY_FAN;
-    }
-
-   target_humidity_dehumidifier = EEPROM.read(EEPROM_ADDR_TARGET_HUMIDITY_DEHUMIDIFIER);
-   if (target_humidity_dehumidifier < 0 || target_humidity_dehumidifier > 100) {
-      Serial.println("Write EEPROM target_humidity_dehumidifier\n");
-      EEPROM.write(EEPROM_ADDR_TARGET_HUMIDITY_FAN, DEFAULT_TARGET_HUMIDITY_DEHUMIDIFIER);
-      target_humidity_dehumidifier = DEFAULT_TARGET_HUMIDITY_DEHUMIDIFIER;
-    }
-
-    Serial.print("Target humidities: ");
-    Serial.print(target_humidity_fan);
-    Serial.print(" ");
-    Serial.println(target_humidity_dehumidifier);
+    loadConfig();
+    printConfig();
 
     // Set up relays
     pinMode(FAN_PIN, OUTPUT);
@@ -988,10 +1041,11 @@ void loop() {
 
   // Get humidity and update display
   if (counter_disp == 0 || change_screen_state) {
-      float lux = lightMeter.readLightLevel();
+
+     /* float lux = lightMeter.readLightLevel();
       Serial.print("Light: ");
       Serial.print(lux);
-      Serial.println(" lx");
+      Serial.println(" lx");*/
 
     if (force_num == 0) {
       if (screen_state == 0) {
