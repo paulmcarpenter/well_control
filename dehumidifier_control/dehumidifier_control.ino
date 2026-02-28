@@ -996,7 +996,7 @@ void handle_web_server()
 }
 
 
-int counter_disp = 0; // For log on the display
+int counter_disp = 0;
 int counter_log = 0;
 int counter_wifi = 0;
 int screen_state = 0;
@@ -1031,33 +1031,13 @@ void loop() {
         next_update_state = millis() + 1000; // check again in one second
       }
   }
-  /*
-  if (counter_state == 0) {
-    cc ++;
-
-    if (force_fan == 0 && force_dehumidifier == 0) {
-      if (on_fan) {
-        on_fan = 0;
-        on_dehumidifier = 1;
-      } else if (on_dehumidifier)
-      {
-        on_dehumidifier = 0;
-      } else {
-        on_fan = 1;
-      }
-    }
-
-    counter_state = 100;
-  }
-  counter_state--;
-  */
 
   if (counter_log == 0 || counter_disp == 0 || update_state) {
     // Get humidity and temperature
     temp = sht31interior.readTemperature();  // °C
-    humidity = sht31interior.readHumidity();           // %RH
+    humidity = sht31interior.readHumidity();  // %RH
     temp_ext = sht31exterior.readTemperature();  // °C
-    humidity_ext = sht31exterior.readHumidity();           // %RH
+    humidity_ext = sht31exterior.readHumidity();  // %RH
   }
 
   if (update_state) {
