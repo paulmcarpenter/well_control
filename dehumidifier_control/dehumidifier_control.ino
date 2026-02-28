@@ -1,5 +1,4 @@
 #include <SD.h>
-#include "Arduino_LED_Matrix.h"
 #include "WiFiS3.h"
 #include "arduino_secrets.h"
 #include <Wire.h>
@@ -13,6 +12,8 @@
 #include <EEPROM.h>
 #include <BH1750.h>
 
+#include "matrix_display.h"
+
 BH1750 lightMeter;
 
 U8G2_SH1106_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0);
@@ -25,7 +26,7 @@ int led =  LED_BUILTIN;
 int wifi_status = WL_IDLE_STATUS;
 WiFiServer server(80);
 
-ArduinoLEDMatrix matrix;
+
 Adafruit_SHT31 sht31interior = Adafruit_SHT31();
 Adafruit_SHT31 sht31exterior = Adafruit_SHT31();
 
@@ -235,191 +236,6 @@ void printWifiStatus() {
   Serial.println(ip);
 }
 #endif
-
-const byte zero[6][4] PROGMEM = {
-  { 0, 0, 0, 0 },
-  { 0, 0, 1, 0 },
-  { 0, 1, 0, 1 },
-  { 0, 1, 0, 1 },
-  { 0, 1, 0, 1 },
-  { 0, 0, 1, 0 }
-};
-
-const byte one[6][4] PROGMEM = {
-  { 0, 0, 0, 0 },
-  { 0, 0, 1, 0 },
-  { 0, 1, 1, 0 },
-  { 0, 0, 1, 0 },
-  { 0, 0, 1, 0 },
-  { 0, 1, 1, 1 }
-};
-
-const byte two[6][4] PROGMEM = {
-  { 0, 0, 0, 0 },
-  { 0, 1, 1, 0 },
-  { 0, 0, 0, 1 },
-  { 0, 0, 1, 0 },
-  { 0, 1, 0, 0 },
-  { 0, 1, 1, 1 }
-};
-
-byte three[6][4] = {
-  { 0, 0, 0, 0 },
-  { 0, 1, 1, 0 },
-  { 0, 0, 0, 1 },
-  { 0, 0, 1, 0 },
-  { 0, 0, 0, 1 },
-  { 0, 1, 1, 0 }
-};
-
-const byte four[6][4] PROGMEM = {
-  { 0, 0, 0, 0 },
-  { 0, 1, 0, 1 },
-  { 0, 1, 0, 1 },
-  { 0, 1, 1, 1 },
-  { 0, 0, 0, 1 },
-  { 0, 0, 0, 1 }
-};
-
-const byte five[6][4] PROGMEM = {
-  { 0, 0, 0, 0 },
-  { 0, 1, 1, 1 },
-  { 0, 1, 0, 0 },
-  { 0, 1, 1, 0 },
-  { 0, 0, 0, 1 },
-  { 0, 1, 1, 0 }
-};
-
-const byte six[6][4] PROGMEM = {
-  { 0, 0, 0, 0 },
-  { 0, 0, 1, 1 },
-  { 0, 1, 0, 0 },
-  { 0, 1, 1, 0 },
-  { 0, 1, 0, 1 },
-  { 0, 0, 1, 0 }
-};
-
-const byte seven[6][4] PROGMEM = {
-  { 0, 0, 0, 0 },
-  { 0, 1, 1, 1 },
-  { 0, 0, 0, 1 },
-  { 0, 0, 1, 0 },
-  { 0, 0, 1, 0 },
-  { 0, 0, 1, 0 }
-};
-
-const byte eight[6][4] PROGMEM = {
-  { 0, 0, 0, 0 },
-  { 0, 0, 1, 0 },
-  { 0, 1, 0, 1 },
-  { 0, 0, 1, 0 },
-  { 0, 1, 0, 1 },
-  { 0, 0, 1, 0 }
-};
-
-const byte nine[6][4] PROGMEM = {
-  { 0, 0, 0, 0 },
-  { 0, 0, 1, 0 },
-  { 0, 1, 0, 1 },
-  { 0, 0, 1, 1 },
-  { 0, 0, 0, 1 },
-  { 0, 0, 0, 1 }
-};
-
-const byte dot[6][4] PROGMEM = {
-  { 0, 0, 0, 0 },
-  { 0, 0, 0, 0 },
-  { 0, 0, 0, 0 },
-  { 0, 0, 0, 0 },
-  { 0, 0, 0, 0 },
-  { 0, 0, 0, 1 }
-};
-
-const byte empty[6][4] PROGMEM = {
-  { 0, 0, 0, 0 },
-  { 0, 0, 0, 0 },
-  { 0, 0, 0, 0 },
-  { 0, 0, 0, 0 },
-  { 0, 0, 0, 0 },
-  { 0, 0, 0, 0 }
-};
-
-const byte (*numbers[12])[6][4] = {&zero, &one, &two, &three, &four, &five, &six, &seven, &eight, &nine, &empty, &dot};
-
-
-const byte heart[8][12] PROGMEM = {
-  { 0, 0, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0 },
-  { 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0 },
-  { 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0 },
-  { 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0 },
-  { 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0 },
-  { 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0 },
-  { 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0 },
-  { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
-};
-
-const byte happy[8][12] PROGMEM = {
-  { 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0 },
-  { 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0 },
-  { 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0 },
-  { 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0 },
-  { 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0 },
-  { 0, 1, 0, 0, 1, 1, 1, 1, 0, 0, 1, 0 },
-  { 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0 },
-  { 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0 }
-};
-
-
-byte canvas[8][12] = {
-  { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 },
-  { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 },
-  { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 },
-  { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 },
-  { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 },
-  { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 },
-  { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 },
-  { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 }
-};
-
-/*
-void loop() {
-  // put your main code here, to run repeatedly:
-  matrix.renderBitmap(heart, 8, 12);
-  delay(500);
-
-  matrix.renderBitmap(happy, 8, 12);
-  delay(500);
-}
-*/
-
-void fill_digit(int digit, int pos_x, int pos_y)
-{
-  int x, y;
-  for(y=0; y<6; y++) {
-    for(x=0; x<4; x++) {
-        canvas[7-(x + 4*pos_x)][y + 6 * pos_y] = (*numbers[digit])[y][x];
-    }
-  }
-}
-
-void show_canvas(int number, int with_dot)
-{
-  int a = number / 100;
-  int b = (number / 10) % 10;
-  int c = number % 10;
-
-  if (a == 0) {
-    a = 10; // space
-    if (b == 0) {
-      b = 10; // space
-    }
-  }
-  fill_digit(a, 0, 0);
-  fill_digit(b, 1, 0);
-  fill_digit(c, 0, 1);
-  fill_digit(with_dot + 10,      1, 1);
-  matrix.renderBitmap(canvas, 8, 12);
-}
 
 const uint8_t icon_wifi_8x8[] PROGMEM = {
 
