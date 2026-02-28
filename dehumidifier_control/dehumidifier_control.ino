@@ -72,11 +72,12 @@ struct Config {
   int humidityTargetDehumidifierOff;
   int minTimeOn;    // Seconds
   int minTimeOff;   // Seconds
-  int wifiTurnOff;  // Seconds
+  int wifiTurnOff;  // Minutes
+  int loggingInterval; // Minutes
 };
 
 static constexpr uint32_t CFG_MAGIC = 0xC0FFEE42;
-static constexpr uint16_t CFG_VERSION = 2;
+static constexpr uint16_t CFG_VERSION = 1;
 static constexpr int EEPROM_CONFIG_ADDR = 0;
 
 #define EEPROM_ADDR_TARGET_HUMIDITY_FAN 0
@@ -100,6 +101,7 @@ void setDefaultConfig() {
   cfg.minTimeOn = 60; // seconds
   cfg.minTimeOff = 60; // seconds
   cfg.wifiTurnOff = 5; // minutes
+  cfg.loggingInterval = 15; // minutes
 }
 
 void loadConfig() {
@@ -139,6 +141,8 @@ void printConfig() {
   Serial.println(cfg.minTimeOff); // seconds
   Serial.print("wifiTurnOff: ");
   Serial.println(cfg.wifiTurnOff);
+  Serial.print("loggingInterval: ");
+  Serial.println(cfg.loggingInterval);
 }
 
 
@@ -779,7 +783,9 @@ void show_config(WiFiClient client)
     client.println("<label>Min time off (seconds))</label><br>");
     client.println("<input name='min_time_off' type='number' min='1' max='10000' value='" + String(cfg.minTimeOff) + "'><br>");
     client.println("<label>Turn WiFi off after (minutes): 0 to disable</label><br>");
-    client.println("<input name='wifi_turn_off' type='number' min='1' max='10000' value='" + String(cfg.wifiTurnOff) + "'><br>");
+    client.println("<input name='wifi_turn_off' type='number' min='0' max='10000' value='" + String(cfg.wifiTurnOff) + "'><br>");
+    client.println("<label>Logging interval (minutes)</label><br>");
+    client.println("<input name='logging_interval' type='number' min='1' max='60' value='" + String(cfg.loggingInterval) + "'><br>");
     client.println("<input type='submit' value='Submit'>");
     client.println("</form>");
     client.println("</body></html>");
@@ -837,7 +843,7 @@ typedef struct  {
   int *valptr;
 } ConfigLabel;
 
-#define NUM_CONFIG_LABELS 9
+#define NUM_CONFIG_LABELS 10
 ConfigLabel configLabels[NUM_CONFIG_LABELS] = {
   { "light_threshold_on", &cfg.lightThresholdOn },
   { "light_threshold_off", &cfg.lightThresholdOff },
@@ -847,7 +853,8 @@ ConfigLabel configLabels[NUM_CONFIG_LABELS] = {
   { "humidity_target_dehumidifier_off", &cfg.humidityTargetDehumidifierOff },
   { "min_time_on", &cfg.minTimeOn },
   { "min_time_off", &cfg.minTimeOff },
-  { "wifi_turn_off", &cfg.wifiTurnOff }
+  { "wifi_turn_off", &cfg.wifiTurnOff },
+  { "logging_interval", &cfg.loggingInterval }
 };
 
 void parseConfig(String line)
@@ -1089,7 +1096,7 @@ void loop() {
       last_on_fan = on_fan;
       last_on_dehumidifier = on_dehumidifier;
       write_to_sd();
-      next_write_to_sd = millis() + 60 * 1000;
+      next_write_to_sd = millis() + cfg.loggingInterval * 60 * 1000;
     }
   }
 
