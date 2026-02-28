@@ -72,7 +72,7 @@ struct Config {
 };
 
 static constexpr uint32_t CFG_MAGIC = 0xC0FFEE42;
-static constexpr uint16_t CFG_VERSION = 1;
+static constexpr uint16_t CFG_VERSION = 2;
 static constexpr int EEPROM_CONFIG_ADDR = 0;
 
 #define EEPROM_ADDR_TARGET_HUMIDITY_FAN 0
@@ -87,8 +87,8 @@ Config cfg;
 void setDefaultConfig() {
   cfg.magic = CFG_MAGIC;
   cfg.version = CFG_VERSION;
-  cfg.lightThresholdOn = 600;
-  cfg.lightThresholdOff = 700;
+  cfg.lightThresholdOn = 12;
+  cfg.lightThresholdOff = 8;
   cfg.humidityTargetFanOn = 45;
   cfg.humidityTargetFanOff = 35;
   cfg.humidityTargetDehumidifierOn = 75;
@@ -885,6 +885,7 @@ int button0 = 0;
 int button1 = 0;
 int button2 = 0;
 int server_begun = 0;
+bool display_on = 1;
 int cc = 0;
 
 void loop() {
@@ -1116,19 +1117,34 @@ void loop() {
   // Get humidity and update display
   if (counter_disp == 0 || change_screen_state) {
 
-     /* float lux = lightMeter.readLightLevel();
-      Serial.print("Light: ");
-      Serial.print(lux);
-      Serial.println(" lx");*/
-
-    if (force_num == 0) {
-      if (screen_state == 0) {
-        update_main_screen();
-      } else {
-        update_detail_screen();
+     float lux = lightMeter.readLightLevel();
+      
+      if (display_on && lux < cfg.lightThresholdOff) {
+        Serial.print(lux);
+        Serial.print(" lx < ");
+        Serial.print(cfg.lightThresholdOff);
+        Serial.println(" => turn display off");
+        display_on = 0;
+        u8g2.setPowerSave(1);
+      } else if (!display_on && lux > cfg.lightThresholdOn) {
+        Serial.print(lux);
+        Serial.print(" lx > ");
+        Serial.print(cfg.lightThresholdOn);
+        Serial.println(" => turn display on");
+        display_on = 1;     
+        u8g2.setPowerSave(0); 
       }
-    } else {
-        update_force_screen();
+
+    if (display_on) {
+      if (force_num == 0) {
+        if (screen_state == 0) {
+          update_main_screen();
+        } else {
+          update_detail_screen();
+        }
+      } else {
+          update_force_screen();
+      }
     }
     counter_disp = 20;
   }
