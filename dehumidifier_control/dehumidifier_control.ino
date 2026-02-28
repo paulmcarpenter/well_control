@@ -11,6 +11,9 @@
 #include "RTC.h"
 #include <NTPClient.h>
 #include <EEPROM.h>
+#include <BH1750.h>
+
+BH1750 lightMeter;
 
 U8G2_SH1106_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0);
 
@@ -44,6 +47,8 @@ Adafruit_MCP23X17 mcp;
 
 // SPI for SD card
 #define SPI_CS_PIN 10
+#define FAN_PIN 7
+#define DEHUMIDIFIER_PIN 6
 
 #define WIFI
 
@@ -198,6 +203,14 @@ void setup() {
     Serial.print(" ");
     Serial.println(target_humidity_dehumidifier);
 
+    // Set up relays
+    pinMode(FAN_PIN, OUTPUT);
+    pinMode(DEHUMIDIFIER_PIN, OUTPUT);
+    digitalWrite(FAN_PIN, HIGH); // off
+    digitalWrite(DEHUMIDIFIER_PIN, HIGH); // off
+
+
+    lightMeter.begin();
 
 }
 
@@ -997,6 +1010,7 @@ int cc = 0;
 
 void loop() {
 
+
   if (server_begun) {
       handle_web_server();
   }
@@ -1026,7 +1040,7 @@ void loop() {
       }
     }
 
-    counter_state = 20;
+    counter_state = 100;
   }
   counter_state--;
 
@@ -1148,8 +1162,17 @@ void loop() {
   button1 = pressed1;
   button2 = pressed2;
 
+  // Control relay
+  digitalWrite(FAN_PIN, on_fan ? LOW : HIGH);
+  digitalWrite(DEHUMIDIFIER_PIN, on_dehumidifier ? LOW : HIGH);
+
   // Get humidity and update display
   if (counter_disp == 0 || change_screen_state) {
+      float lux = lightMeter.readLightLevel();
+      Serial.print("Light: ");
+      Serial.print(lux);
+      Serial.println(" lx");
+
     if (force_num == 0) {
       if (screen_state == 0) {
         update_main_screen();
