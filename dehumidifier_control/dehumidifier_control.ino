@@ -31,6 +31,7 @@ Adafruit_SHT31 sht31interior = Adafruit_SHT31();
 Adafruit_SHT31 sht31exterior = Adafruit_SHT31();
 
 long next_write_to_sd = 0;
+long next_update_state = 0;
 
 // Display size
 #define SCREEN_WIDTH 128
@@ -256,6 +257,7 @@ void setup() {
 #endif
 
   next_write_to_sd = millis();
+  next_update_state = millis();
 
     loadConfig();
     printConfig();
@@ -870,8 +872,8 @@ void handle_web_server()
   }
 }
 
-int counter_state = 0;
-int counter_disp = 0;
+
+int counter_disp = 0; // For log on the display
 int counter_log = 0;
 int counter_wifi = 0;
 int screen_state = 0;
@@ -897,7 +899,12 @@ void loop() {
     }
   }
 
-  // Bogus change of state
+  bool update_state = 0;
+  long delta = millis() - next_update_state;
+  if (delta >= 0) {
+      update_state = 1;
+  }
+  /*
   if (counter_state == 0) {
     cc ++;
 
@@ -916,13 +923,70 @@ void loop() {
     counter_state = 100;
   }
   counter_state--;
+  */
 
-  if (counter_log == 0 || counter_disp == 0) {
+  if (counter_log == 0 || counter_disp == 0 || update_state) {
     // Get humidity and temperature
     temp = sht31interior.readTemperature();  // °C
     humidity = sht31interior.readHumidity();           // %RH
     temp_ext = sht31exterior.readTemperature();  // °C
     humidity_ext = sht31exterior.readHumidity();           // %RH
+  }
+
+  if (update_state) {
+      float interior_dew = calc_dew_point(temp, humidity);
+      float exterior_dew = calc_dew_point(temp_ext, humidity_ext);
+
+      // Outside has a lower dew point => do not use dehumidifier
+      if (exterior_dew < interior_dew) {
+        on_dehumidifier = 0;
+
+        if (on_fan && humidity <= cfg.humidityTargetFanOff) {
+          Serial.print("Reached target humidity with fan on ");
+          Serial.print(humidity);
+          Serial.print(" <= ");
+          Serial.print(cfg.humidityTargetFanOff);
+          Serial.println(" => turn off fan");
+          next_update_state = millis() + 1000 * cfg.minTimeOff;
+          on_fan = 0;
+        } else if (!on_fan && humidity > cfg.humidityTargetFanOn) {
+          Serial.print("Exceeded target humidity with fan off ");
+          Serial.print(humidity);
+          Serial.print(" > ");
+          Serial.print(cfg.humidityTargetFanOn);
+          Serial.println(" => turn on fan");
+          next_update_state = millis() + 1000 * cfg.minTimeOn;
+          on_fan = 1;
+        } else {
+          Serial.print("Keep fan ");
+          Serial.println(on_fan ? "on" : "off");
+          next_update_state = millis() + 1000;
+        }
+      } else {
+        on_fan = 0;
+
+        if (on_dehumidifier && humidity <= cfg.humidityTargetDehumidifierOff) {
+          Serial.print("Reached target humidity with dehumidifier on ");
+          Serial.print(humidity);
+          Serial.print(" <= ");
+          Serial.print(cfg.humidityTargetDehumidifierOff);
+          Serial.println(" => turn off dehumidifier");
+          next_update_state = millis() + 1000 * cfg.minTimeOff;
+          on_dehumidifier = 0;
+        } else if (!on_dehumidifier && humidity > cfg.humidityTargetDehumidifierOn) {
+          Serial.print("Exceeded target humidity with dehumidifier off ");
+          Serial.print(humidity);
+          Serial.print(" > ");
+          Serial.print(cfg.humidityTargetDehumidifierOn);
+          Serial.println(" => turn on dehumidifier");
+          next_update_state = millis() + 1000 * cfg.minTimeOn;
+          on_dehumidifier = 1;
+        } else {
+          Serial.print("Keep dehumidifier ");
+          Serial.println(on_dehumidifier ? "on" : "off");
+          next_update_state = millis() + 1000;
+        }
+      }
   }
 
   if (server_begun) {
