@@ -24,6 +24,7 @@ char pass[] = SECRET_PASS;        // your network password (use for WPA, or use 
 int keyIndex = 0;                 // your network key index number (needed only for WEP)
 
 int led =  LED_BUILTIN;
+int wifi_enabled = 1;
 int wifi_status = WL_IDLE_STATUS;
 WiFiServer server(80);
 
@@ -32,6 +33,8 @@ Adafruit_SHT31 sht31exterior = Adafruit_SHT31();
 
 long next_write_to_sd = 0;
 long next_update_state = 0;
+long next_turn_off_wifi = 0;
+bool setRTC = 0;
 
 // Display size
 #define SCREEN_WIDTH 128
@@ -67,12 +70,13 @@ struct Config {
   int humidityTargetFanOff;
   int humidityTargetDehumidifierOn;
   int humidityTargetDehumidifierOff;
-  int minTimeOn;   // Seconds
+  int minTimeOn;    // Seconds
   int minTimeOff;   // Seconds
+  int wifiTurnOff;  // Seconds
 };
 
 static constexpr uint32_t CFG_MAGIC = 0xC0FFEE42;
-static constexpr uint16_t CFG_VERSION = 1;
+static constexpr uint16_t CFG_VERSION = 2;
 static constexpr int EEPROM_CONFIG_ADDR = 0;
 
 #define EEPROM_ADDR_TARGET_HUMIDITY_FAN 0
@@ -95,6 +99,7 @@ void setDefaultConfig() {
   cfg.humidityTargetDehumidifierOff = 70;
   cfg.minTimeOn = 60; // seconds
   cfg.minTimeOff = 60; // seconds
+  cfg.wifiTurnOff = 5; // minutes
 }
 
 void loadConfig() {
@@ -132,6 +137,8 @@ void printConfig() {
   Serial.println(cfg.minTimeOn); // seconds
   Serial.print("minTimeOff: ");
   Serial.println(cfg.minTimeOff); // seconds
+  Serial.print("wifiTurnOff: ");
+  Serial.println(cfg.wifiTurnOff);
 }
 
 
@@ -237,23 +244,6 @@ void setup() {
   if (fv < WIFI_FIRMWARE_LATEST_VERSION) {
     Serial.println("Please upgrade the firmware");
   }
-
-  // attempt to connect to WiFi network:
-  /*while (status != WL_CONNECTED) {
-    Serial.print("Attempting to connect to Network named: ");
-    Serial.println(ssid);                   // print the network name (SSID);
-
-    // Connect to WPA/WPA2 network. Change this line if using open or WEP network:
-    status = WiFi.begin(ssid, pass);
-    // wait 10 seconds for connection:
-    for(int i = 0; i < 10; i++) {
-      IPAddress ip = WiFi.localIP();
-      Serial.print("IP Address: ");
-      Serial.println(ip);
-      delay(1000);
-    }
-  }*/
-
 #endif
 
   next_write_to_sd = millis();
@@ -262,15 +252,15 @@ void setup() {
     loadConfig();
     printConfig();
 
+  next_turn_off_wifi = millis() + 1000 * 60 * cfg.wifiTurnOff;
+
     // Set up relays
     pinMode(FAN_PIN, OUTPUT);
     pinMode(DEHUMIDIFIER_PIN, OUTPUT);
     digitalWrite(FAN_PIN, HIGH); // off
     digitalWrite(DEHUMIDIFIER_PIN, HIGH); // off
 
-
     lightMeter.begin();
-
 }
 
 #ifdef WIFI
@@ -790,16 +780,18 @@ void show_config(WiFiClient client)
     client.println("<input name='light_threshold_off' type='number' min='0' max='16383' value='" + String(cfg.lightThresholdOff) + "'><br>");
     client.println("<label>Humidify target fan on</label><br>");
     client.println("<input name='humidity_target_fan_on' type='number' min='0' max='100' value='" + String(cfg.humidityTargetFanOn) + "'><br>");
-    client.println("<label>Humidity target fan  on</label><br>");
+    client.println("<label>Humidity target fan off</label><br>");
     client.println("<input name='humidity_target_fan_off' type='number' min='0' max='100' value='" + String(cfg.humidityTargetFanOff) + "'><br>");
     client.println("<label>Humidify target dehumidifier on</label><br>");
     client.println("<input name='humidity_target_dehumidifier_on' type='number' min='0' max='100' value='" + String(cfg.humidityTargetDehumidifierOn) + "'><br>");
-    client.println("<label>Humidity target dehumidifier  on</label><br>");
+    client.println("<label>Humidity target dehumidifier off</label><br>");
     client.println("<input name='humidity_target_dehumidifier_off' type='number' min='0' max='100' value='" + String(cfg.humidityTargetDehumidifierOff) + "'><br>");
     client.println("<label>Min time on (seconds))</label><br>");
     client.println("<input name='min_time_on' type='number' min='1' max='10000' value='" + String(cfg.minTimeOn) + "'><br>");
     client.println("<label>Min time off (seconds))</label><br>");
     client.println("<input name='min_time_off' type='number' min='1' max='10000' value='" + String(cfg.minTimeOff) + "'><br>");
+    client.println("<label>Turn WiFi off after (minutes): 0 to disable</label><br>");
+    client.println("<input name='wifi_turn_off' type='number' min='1' max='10000' value='" + String(cfg.wifiTurnOff) + "'><br>");
     client.println("<input type='submit' value='Submit'>");
     client.println("</form>");
     client.println("</body></html>");
@@ -857,7 +849,7 @@ typedef struct  {
   int *valptr;
 } ConfigLabel;
 
-#define NUM_CONFIG_LABELS 8
+#define NUM_CONFIG_LABELS 9
 ConfigLabel configLabels[NUM_CONFIG_LABELS] = {
   { "light_threshold_on", &cfg.lightThresholdOn },
   { "light_threshold_off", &cfg.lightThresholdOff },
@@ -866,7 +858,8 @@ ConfigLabel configLabels[NUM_CONFIG_LABELS] = {
   { "humidity_target_dehumidifier_on", &cfg.humidityTargetDehumidifierOn },
   { "humidity_target_dehumidifier_off", &cfg.humidityTargetDehumidifierOff },
   { "min_time_on", &cfg.minTimeOn },
-  { "min_time_off", &cfg.minTimeOff }
+  { "min_time_off", &cfg.minTimeOff },
+  { "wifi_turn_off", &cfg.wifiTurnOff }
 };
 
 void parseConfig(String line)
@@ -934,6 +927,7 @@ void handle_web_server()
   bool setConfig = 0;
 
   if (client) {                             // if you get a client,
+    next_turn_off_wifi = millis() + 1000 * 60 * cfg.wifiTurnOff;
     Serial.println("new client");           // print a message out the serial port
     String currentLine = "";                // make a String to hold incoming data from the client
     while (client.connected() &&            // loop while the client's connected
@@ -989,6 +983,7 @@ void handle_web_server()
      }
      Serial.println("Done read body");
      parseConfig(currentLine);
+     next_turn_off_wifi = millis() + 1000 * 60 * cfg.wifiTurnOff;
       show_index_html(client);
     }
 
@@ -1126,6 +1121,24 @@ void loop() {
   bool down1 = pressed1 && !button1;
   bool down2 = pressed2 && !button2;
 
+  if (pressed0 || pressed1 || pressed2) {
+      if (!wifi_enabled) {
+          Serial.println("Turn on the wifi");
+          wifi_enabled = 1;
+      }
+      next_turn_off_wifi = millis() + 1000 * 60 * cfg.wifiTurnOff;
+  } else if (wifi_enabled && cfg.wifiTurnOff != 0) {
+    long delta = millis() - next_turn_off_wifi;
+    if (delta > 0) {
+      Serial.println("Turn off the wifi");
+      wifi_status = WL_IDLE_STATUS;
+      server.end();
+      WiFi.end();
+      wifi_enabled = 0;
+      server_begun = 0;
+    }
+  }
+
   // Change screen state if necessary
  
   // Go to force screen if necessary
@@ -1252,32 +1265,36 @@ void loop() {
   counter_disp --;
 
 #ifdef WIFI
-  if (wifi_status != WL_CONNECTED) {
-    if (counter_wifi == 0) {
-      Serial.print("Attempting to connect to Network named: ");
-      Serial.println(ssid);                   // print the network name (SSID);
+  if (wifi_enabled) {
+    if (wifi_status != WL_CONNECTED) {
+      if (counter_wifi == 0) {
+        Serial.print("Attempting to connect to Network named: ");
+        Serial.println(ssid);                   // print the network name (SSID);
 
-       // Connect to WPA/WPA2 network. Change this line if using open or WEP network:
-      wifi_status = WiFi.begin(ssid, pass);
-      counter_wifi = 10; // wait one second before trying again
-      if (wifi_status == WL_CONNECTED) {
-        Serial.println("Connected");
+        // Connect to WPA/WPA2 network. Change this line if using open or WEP network:
+        wifi_status = WiFi.begin(ssid, pass);
+        counter_wifi = 10; // wait one second before trying again
+        if (wifi_status == WL_CONNECTED) {
+          Serial.println("Connected");
+        }
       }
-    }
-    counter_wifi --;
-  } else {
-    IPAddress ip = WiFi.localIP();
-    if (!server_begun && ip[0] != 0) {
-      setTimeRTC();
+      counter_wifi --;
+    } else {
+      IPAddress ip = WiFi.localIP();
+      if (!server_begun && ip[0] != 0) {
+        if (!setRTC) {
+          setTimeRTC();
+          setRTC = 1;
+        }
 
-      Serial.println("Start server with IP = ");
-      Serial.println(ip);
-      Serial.println("Wait 1 second for WiFi to stabilize?");
-      delay(1000);
-      Serial.println("Start web server");
-      server_begun = 1;
-      server.begin();  
-                               // start the web server on port 80
+        Serial.println("Start server with IP = ");
+        Serial.println(ip);
+        Serial.println("Wait 1 second for WiFi to stabilize?");
+        delay(1000);
+        Serial.println("Start web server");
+        server_begun = 1;
+        server.begin();   // start the web server on port 80
+      }
     }
   }
 #endif
