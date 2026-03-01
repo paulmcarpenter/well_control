@@ -89,6 +89,7 @@ static constexpr int EEPROM_CONFIG_ADDR = 0;
 int target_humidity_fan = 0; // Run fan if possible to get humidity of 50%
 int target_humidity_dehumidifier = 0; // Run dehumidifier to get this humidity
 Config cfg;
+int nanCount = 0;
 
 void setDefaultConfig() {
   cfg.magic = CFG_MAGIC;
@@ -229,6 +230,7 @@ void setup() {
 
   Wire.begin();
   Wire.setClock(50000);
+  Wire.setWireTimeout(5000);   // in us: prevent lockups
 
   u8g2.begin();
   u8g2.sendF("c", 0xA7);  // invert black/white
@@ -593,7 +595,7 @@ void write_to_sd()
           currentTime.getDayOfMonth()
           );
 
-    sprintf(buf, "%4d,%02d,%02d,%02d,%02d,%02d,%f,%f,%f,%f,%d,%d",
+    sprintf(buf, "%4d,%02d,%02d,%02d,%02d,%02d,%f,%f,%f,%f,%d,%d,%d",
           currentTime.getYear(),
           Month2int(currentTime.getMonth()),
           currentTime.getDayOfMonth(),
@@ -601,12 +603,14 @@ void write_to_sd()
           currentTime.getMinutes(),
           currentTime.getSeconds(),
           temp, humidity, temp_ext, humidity_ext,
-          on_fan, on_dehumidifier);
+          on_fan, on_dehumidifier,
+          nanCount);
+    nanCount = 0;
 
     bool existed = SD.exists(filename);
     File f = SD.open(filename, FILE_WRITE);
     if (!existed) {
-      f.println("year,month,day,hour,min,sec,temp_int,humidity_int,temp_ext,humidity_ext,on_fan,on_dehumidifier");
+      f.println("year,month,day,hour,min,sec,temp_int,humidity_int,temp_ext,humidity_ext,on_fan,on_dehumidifier,nanCount");
     }
 
     f.println(buf);
@@ -1097,10 +1101,27 @@ void loop() {
 
   if (update_log || counter_disp == 0 || update_state) {
     // Get humidity and temperature
-    temp = sht31interior.readTemperature();  // °C
-    humidity = sht31interior.readHumidity();  // %RH
-    temp_ext = sht31exterior.readTemperature();  // °C
-    humidity_ext = sht31exterior.readHumidity();  // %RH
+    temp = NAN;
+    int delayTime = 10;
+    int retries = 0;
+    while (isnan(temp) && retries < 10) {
+      temp = sht31interior.readTemperature();  // °C
+      humidity = sht31interior.readHumidity();  // %RH
+      temp_ext = sht31exterior.readTemperature();  // °C
+      humidity_ext = sht31exterior.readHumidity();  // %RH
+      if (isnan(temp)) {
+        nanCount ++;
+        Serial.print("temp isNan delay = ");
+
+        Serial.print(delayTime);
+        Serial.println(" secs");
+        Wire.end();
+        delay(delayTime);
+        delayTime += 10;
+        Wire.begin();
+        retries ++;
+      }
+    }
   }
 
   if (update_state) {
