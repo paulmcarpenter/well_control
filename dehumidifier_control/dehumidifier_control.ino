@@ -1055,12 +1055,15 @@ void loop() {
       handle_web_server();
   }
 
+  int change_screen_state = 0;
+
   if (unforce_time != 0) {
     signed long delta = (signed long)(millis() - unforce_time);
     if (delta >= 0) {
       unforce_time = 0;
       force_fan = 0;
       force_dehumidifier = 0;
+      change_screen_state = 1;
     }
   }
 
@@ -1096,7 +1099,10 @@ void loop() {
 
       // Outside has a lower dew point => do not use dehumidifier
       if (exterior_dew < interior_dew) {
-        on_dehumidifier = 0;
+        if (on_dehumidifier) {
+          on_dehumidifier = 0;
+          change_screen_state = 1;
+        }
 
         if (on_fan && humidity <= cfg.humidityTargetFanOff) {
           Serial.print("Reached target humidity with fan on ");
@@ -1106,6 +1112,7 @@ void loop() {
           Serial.println(" => turn off fan");
           next_update_state = millis() + 1000 * cfg.minTimeOff;
           on_fan = 0;
+          change_screen_state = 1;
         } else if (!on_fan && humidity > cfg.humidityTargetFanOn) {
           Serial.print("Exceeded target humidity with fan off ");
           Serial.print(humidity);
@@ -1114,13 +1121,17 @@ void loop() {
           Serial.println(" => turn on fan");
           next_update_state = millis() + 1000 * cfg.minTimeOn;
           on_fan = 1;
+          change_screen_state = 1;
         } else {
           // Serial.print("Keep fan ");
           // Serial.println(on_fan ? "on" : "off");
           next_update_state = millis() + 1000;
         }
       } else {
-        on_fan = 0;
+        if (on_fan) {
+          on_fan = 0;
+          change_screen_state = 1;
+        }
 
         if (on_dehumidifier && humidity <= cfg.humidityTargetDehumidifierOff) {
           Serial.print("Reached target humidity with dehumidifier on ");
@@ -1130,6 +1141,7 @@ void loop() {
           Serial.println(" => turn off dehumidifier");
           next_update_state = millis() + 1000 * cfg.minTimeOff;
           on_dehumidifier = 0;
+          change_screen_state = 1;
         } else if (!on_dehumidifier && humidity > cfg.humidityTargetDehumidifierOn) {
           Serial.print("Exceeded target humidity with dehumidifier off ");
           Serial.print(humidity);
@@ -1138,6 +1150,7 @@ void loop() {
           Serial.println(" => turn on dehumidifier");
           next_update_state = millis() + 1000 * cfg.minTimeOn;
           on_dehumidifier = 1;
+          change_screen_state = 1;
         } else {
           // Serial.print("Keep dehumidifier ");
           // Serial.println(on_dehumidifier ? "on" : "off");
@@ -1156,8 +1169,6 @@ void loop() {
       next_write_to_sd = millis() + cfg.loggingInterval * 60 * 1000;
     }
   }
-
-  int change_screen_state = 0;
 
   if (do_update_log) {
     update_log(temp, humidity);
