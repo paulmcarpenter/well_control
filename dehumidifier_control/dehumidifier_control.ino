@@ -169,6 +169,53 @@ void setTimeRTC() {
   Serial.println("The RTC was just set to: " + String(currentTime));
 }
 
+void error(const char *msgStr) {
+    Serial.println(msgStr);
+
+    u8g2.setFont(u8g2_font_5x7_tf);
+    String line = "";
+    String word = "";
+    const char *c = msgStr;
+    int y = 10;
+    int n = 0;
+    while (1) {
+      if (*c == 0 || *c == ' ') {
+        // Take current word
+        if (line.length() > 0) {
+          line = line + " ";
+        }
+        line += word;
+        word = "";
+      }
+      if (*c == 0 || n * 6 >= SCREEN_WIDTH) {
+          if (line.length() == 0) {
+            line = word;
+            word = "";
+          }
+          u8g2.drawStr(0, y, line.c_str());
+          y += 8;
+          line = "";
+          if (*c == 0 || y >= SCREEN_HEIGHT) {
+            break;
+          }
+          line = "";
+          n = 0;
+          if (*c != ' ') {
+            word += *c;
+            n++;
+          }
+      } else {
+        if (*c != ' ') {
+          word += *c;
+          n++;
+        }
+      }
+      c++;
+    }
+    u8g2.sendBuffer();
+    while (1) delay(100);
+}
+
 void setup() {
   // put your setup code here, to run once:
   Serial.begin(115200);
@@ -193,16 +240,14 @@ void setup() {
 
   // Set up interior SHT31-D for humidity and temperature
   if (!sht31interior.begin(0x44)) {
-    Serial.println("Couldn't find interior SHT31 at 0x44");
-    while (1) delay(100);
+    error("Couldn't find interior SHT31 at 0x44");
   }
 
   Serial.println("Interior SHT31 found!");
 
     // Set up exterior SHT31-D for humidity and temperature
   if (!sht31exterior.begin(0x45)) {
-    Serial.println("Couldn't find exterior SHT31 at 0x45");
-    while (1) delay(100);
+    error("Couldn't find exterior SHT31 at 0x45");
   }
 
   Serial.println("Exterior SHT31 found!");
@@ -210,7 +255,7 @@ void setup() {
   // === Buttons
   // Default address 0x20
   if (!mcp.begin_I2C(0x20)) {
-    Serial.println("MCP23017 not found");
+    error("MCP23017 not found");
     while (1);
   }
 
@@ -225,7 +270,7 @@ void setup() {
   // Initialize SD card
   if (!SD.begin(SPI_CS_PIN))
   {
-    Serial.println("SD initialization failed!");
+    error("SD initialization failed!");
     while (1);
   }
 
@@ -235,7 +280,7 @@ void setup() {
 #ifdef WIFI
   String fv = WiFi.firmwareVersion();
   if (fv < WIFI_FIRMWARE_LATEST_VERSION) {
-    Serial.println("Please upgrade the firmware");
+    error("Please upgrade the WiFi firmware");
   }
 #endif
 
