@@ -638,6 +638,16 @@ void update_icons(int include_menu)
     }
 }
 
+void wifi_loading_screen()
+{
+   u8g2.clearBuffer(); 
+   u8g2.setFont(u8g2_font_5x7_tf);
+   u8g2.drawStr(1,32,"Connecting to Wifi...");
+   u8g2.drawStr(1,41, SECRET_SSID); 
+   update_icons(0 /* include_menu*/);
+   u8g2.sendBuffer();
+}
+
 void update_main_screen()
 {
     u8g2.clearBuffer();
@@ -1331,12 +1341,14 @@ void loop() {
       if (counter_wifi == 0) {
         Serial.print("Attempting to connect to Network named: ");
         Serial.println(ssid);                   // print the network name (SSID);
-
+        wifi_loading_screen();
         // Connect to WPA/WPA2 network. Change this line if using open or WEP network:
         wifi_status = WiFi.begin(ssid, pass);
         counter_wifi = 10; // wait one second before trying again
         if (wifi_status == WL_CONNECTED) {
           Serial.println("Connected");
+        } else {
+          Serial.println("Not connected");
         }
       }
       counter_wifi --;
