@@ -619,7 +619,10 @@ void update_icons(int include_menu)
 {
 #ifdef WIFI
    if (wifi_status == WL_CONNECTED) {
-      u8g2.drawBitmap(4, 2, 1, 8, icon_wifi_8x8);
+      IPAddress ip = WiFi.localIP();
+      if (ip[0] != 0) {
+        u8g2.drawBitmap(4, 2, 1, 8, icon_wifi_8x8);
+      }
     }
 #endif
     u8g2.drawBitmap(110, 2, 2, 16, on_fan ? icon_fan_on_16x16 : icon_fan_off_16x16);
