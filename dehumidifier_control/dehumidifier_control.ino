@@ -805,7 +805,10 @@ void show_index_html(WiFiClient client)
     dew = calc_dew_point(temp_ext, humidity_ext);
     sprintf(buf, "%.1fC %.1f%% Dew %.1f", temp_ext, humidity_ext, dew);
     client.print(buf);
-    client.println("</p>");
+     client.print("</p><p style=\"font-size:7vw;\">");
+    sprintf(buf, "Fan: %d Dehumidifier: %d nanCount: %d", on_fan, on_dehumidifier, nanCount);
+    client.print(buf);
+    client.println("</p>");   
 
     File root;
     root = SD.open("/");
