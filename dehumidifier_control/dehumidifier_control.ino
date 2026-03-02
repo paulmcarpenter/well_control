@@ -1428,6 +1428,9 @@ void loop() {
           signed long delta = (signed long)(millis() - server_begin_time);
           if (delta >= 0) {
             mdns.begin(WiFi.localIP(), "arduino");
+            mdns.addServiceRecord("Arduino dehumidifier control._http",
+                        80,
+                        MDNSServiceTCP);
                 
             if (!setRTC) {
               setTimeRTC();
