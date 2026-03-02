@@ -1,5 +1,7 @@
 #include <SD.h>
 #include "WiFiS3.h"
+#include <WiFiUdp.h>
+#include <ArduinoMDNS.h>
 #include "arduino_secrets.h"
 #include <Wire.h>
 #include <Adafruit_GFX.h>
@@ -36,6 +38,9 @@ long next_update_state = 0;
 long next_turn_off_wifi = 0;
 long next_update_log = 0;
 bool setRTC = 0;
+
+WiFiUDP udp;
+MDNS mdns(udp);
 
 // Display size
 #define SCREEN_WIDTH 128
@@ -1097,6 +1102,8 @@ int cc = 0;
 void loop() {
 
   if (server_begun) {
+        // Required for ArduinoMDNS library
+        mdns.run();
       handle_web_server();
   }
 
@@ -1407,6 +1414,8 @@ void loop() {
         counter_wifi = 10; // wait one second before trying again
         if (wifi_status == WL_CONNECTED) {
           Serial.println("Connected");
+
+
           server_begin_time = millis() + 10000;
         } else {
           Serial.println("Not connected");
@@ -1418,6 +1427,7 @@ void loop() {
       if (!server_begun && ip[0] != 0) {
           signed long delta = (signed long)(millis() - server_begin_time);
           if (delta >= 0) {
+            mdns.begin(WiFi.localIP(), "arduino");
                 
             if (!setRTC) {
               setTimeRTC();
