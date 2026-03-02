@@ -82,12 +82,13 @@ struct Config {
   int wifiTurnOff;  // Minutes
   int loggingInterval; // Minutes
   int rtcScalePPM;
+  int fanOnlyDewPointDeltaX10; // 
 };
 
 uint32_t refRTC = 0;
 
 static constexpr uint32_t CFG_MAGIC = 0xC0FFEE42;
-static constexpr uint16_t CFG_VERSION = 1;
+static constexpr uint16_t CFG_VERSION = 5;
 static constexpr int EEPROM_CONFIG_ADDR = 0;
 
 #define EEPROM_ADDR_TARGET_HUMIDITY_FAN 0
@@ -114,6 +115,7 @@ void setDefaultConfig() {
   cfg.wifiTurnOff = 0; // minutes
   cfg.loggingInterval = 15; // minutes
   cfg.rtcScalePPM = -31216;
+  cfg.fanOnlyDewPointDeltaX10 = 15;
 }
 
 void loadConfig() {
@@ -157,6 +159,8 @@ void printConfig() {
   Serial.println(cfg.loggingInterval);
   Serial.print("rtcScalePPM: ");
   Serial.println(cfg.rtcScalePPM);
+  Serial.print("fanOnlyDewPointDeltaX10");
+  Serial.println(cfg.fanOnlyDewPointDeltaX10);
 }
 
 int timeZoneOffsetHours = 1;
@@ -942,6 +946,9 @@ void show_config(WiFiClient client)
     client.println("<label>RTC scale adjustment (ppm)</label><br>");
     client.println("<input name='rtcscale_ppm' type='number' min='-1000000' max='1000000' value='" + String(cfg.rtcScalePPM) + "'><br>");
     client.println("<input type='submit' value='Submit'>");
+    client.println("<label>Run only the fan if difference in dew point greater than:</label><br>");
+    client.println("<input name='fan_only_dew_point_delta_x10' type='number' min='-1000000' max='1000000' value='" + String(cfg.fanOnlyDewPointDeltaX10) + "'><br>");
+    client.println("<input type='submit' value='Submit'>");
     client.println("</form>");
     client.println("</body></html>");
 
@@ -999,7 +1006,7 @@ typedef struct  {
 } ConfigLabel;
 
 
-#define NUM_CONFIG_LABELS 11
+#define NUM_CONFIG_LABELS 12
 ConfigLabel configLabels[NUM_CONFIG_LABELS] = {
   { "light_threshold_on", &cfg.lightThresholdOn },
   { "light_threshold_off", &cfg.lightThresholdOff },
@@ -1011,7 +1018,8 @@ ConfigLabel configLabels[NUM_CONFIG_LABELS] = {
   { "min_time_off", &cfg.minTimeOff },
   { "wifi_turn_off", &cfg.wifiTurnOff },
   { "logging_interval", &cfg.loggingInterval },
-  { "rtcscale_ppm", &cfg.rtcScalePPM }
+  { "rtcscale_ppm", &cfg.rtcScalePPM },
+  { "fan_only_dew_point_delta_x10", &cfg.fanOnlyDewPointDeltaX10 }
 };
 
 void parseConfig(String line)
@@ -1221,6 +1229,10 @@ void loop() {
   if (update_state) {
       float interior_dew = calc_dew_point(temp, humidity);
       float exterior_dew = calc_dew_point(temp_ext, humidity_ext);
+
+
+
+
 
       // Outside has a lower dew point => do not use dehumidifier
       if (exterior_dew < interior_dew) {
