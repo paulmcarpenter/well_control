@@ -16,6 +16,7 @@
 
 // #define USE_MATRIX
 #include "matrix_display.h"
+#include "dst.h"
 
 BH1750 lightMeter;
 
@@ -653,6 +654,9 @@ RTCTime getCorrectedRTCTime() {
   int corrected = refRTC + (rtcNow - refRTC) * rtcScale;
   Serial.print(" = ");
   Serial.println(corrected);
+  if (is_dst(corrected)) {
+    corrected += 60 * 60; // Correct for daylight savings time (as defined in Europe)
+  }
   return RTCTime(corrected);
 }
 
