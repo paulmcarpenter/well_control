@@ -37,6 +37,7 @@ long next_write_to_sd = 0;
 long next_update_state = 0;
 long next_turn_off_wifi = 0;
 long next_update_log = 0;
+long next_update_rtc_time = 0;
 bool setRTC = 0;
 
 WiFiUDP udp;
@@ -86,7 +87,7 @@ struct Config {
 uint32_t refRTC = 0;
 
 static constexpr uint32_t CFG_MAGIC = 0xC0FFEE42;
-static constexpr uint16_t CFG_VERSION = 3;
+static constexpr uint16_t CFG_VERSION = 1;
 static constexpr int EEPROM_CONFIG_ADDR = 0;
 
 #define EEPROM_ADDR_TARGET_HUMIDITY_FAN 0
@@ -112,7 +113,7 @@ void setDefaultConfig() {
   cfg.minTimeOff = 60; // seconds
   cfg.wifiTurnOff = 0; // minutes
   cfg.loggingInterval = 15; // minutes
-  cfg.rtcScalePPM =  -28742;
+  cfg.rtcScalePPM = -31216;
 }
 
 void loadConfig() {
@@ -182,46 +183,22 @@ void setTimeRTC() {
   Serial.println("The RTC was just set to: " + String(currentTime));
 }
 
-void updateTimeRTC(WiFiClient client) {
-   client.println("HTTP/1.1 200 OK");
-   client.println("Content-type:text/html");
-   client.println();
-
+void updateTimeRTC() {
   Serial.println("\nStarting connection to NTP server...");
   timeClient.update();
 
   // Get the current date and time from an NTP server and convert
   // it to UTC +1 by passing the time zone offset in hours.
   // You may change the time zone offset to your local one.
-
   uint32_t newUnixTime = timeClient.getEpochTime() + (timeZoneOffsetHours * 3600);
-
-  client.print("<p>newUnixTime = ");
-  client.print(newUnixTime);
-  client.print(" delta = ");
-  client.print(newUnixTime - refRTC);
-  client.print("</p>");
 
   RTCTime currentTime;
   RTC.getTime(currentTime);
   uint32_t rtcTime = currentTime.getUnixTime();
-  client.print("<p>rtcTime = ");
-  client.print(rtcTime);
-  client.print(" delta = ");
-  client.print(rtcTime - refRTC);
-  client.print("</p>");
 
   double rtcScale = (double)(newUnixTime - refRTC) / (double)(rtcTime - refRTC);
   cfg.rtcScalePPM = (rtcScale - 1.0) * 1000000;
-  client.print("<p>newScaleFactor = ");
-  client.print(rtcScale);
-  client.print(" ppm = ");
-  client.print(cfg.rtcScalePPM);
-  client.print("</p>");
-  client.print("</p></body></html>");
-
-  // The HTTP response ends with another blank line:
-  client.println();
+  saveConfig();
 }
 
 void error(const char *msgStr) {
@@ -343,6 +320,7 @@ void setup() {
   next_write_to_sd = millis();
   next_update_state = millis();
   next_update_log = millis();
+  next_update_rtc_time = 0; // need to set it first
 
     loadConfig();
     printConfig();
@@ -1128,8 +1106,6 @@ void handle_web_server()
               } else if (strcmp(filename, "config.html") == 0) {
                 Serial.println("Show config");
                 show_config(client);
-              } else if (strcmp(filename, "ntp.html") == 0) {
-                updateTimeRTC(client);
               } else {
                 Serial.print("Show file:");
                 Serial.println(filename);
@@ -1515,6 +1491,7 @@ void loop() {
             if (!setRTC) {
               setTimeRTC();
               setRTC = 1;
+              next_update_rtc_time = millis() + (long)25 * 60 * 60 * 1000; // update the RTC via NTP in roughly 25 hours
             }
 
             Serial.println("Start server with IP = ");
@@ -1524,6 +1501,12 @@ void loop() {
           }
       }
     }
+  }
+  delta = (signed long)(millis() - next_update_rtc_time);
+  if (delta >= 0) {
+    Serial.println("Update RTC");
+    updateTimeRTC();
+    next_update_rtc_time = millis() + (long)25 * 60 * 60 * 1000; // update the RTC via NTP in roughly 25 hours
   }
 #endif
 
