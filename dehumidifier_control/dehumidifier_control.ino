@@ -82,13 +82,14 @@ struct Config {
   int wifiTurnOff;  // Minutes
   int loggingInterval; // Minutes
   int rtcScalePPM;
-  int fanOnlyDewPointDeltaX10; // 
+  int fanOnlyDewPointDeltaX10; 
+  int fanAssistDewPointDeltaX10;
 };
 
 uint32_t refRTC = 0;
 
 static constexpr uint32_t CFG_MAGIC = 0xC0FFEE42;
-static constexpr uint16_t CFG_VERSION = 5;
+static constexpr uint16_t CFG_VERSION = 6;
 static constexpr int EEPROM_CONFIG_ADDR = 0;
 
 #define EEPROM_ADDR_TARGET_HUMIDITY_FAN 0
@@ -116,6 +117,7 @@ void setDefaultConfig() {
   cfg.loggingInterval = 15; // minutes
   cfg.rtcScalePPM = -31216;
   cfg.fanOnlyDewPointDeltaX10 = 15;
+  cfg.fanAssistDewPointDeltaX10 = 5;
 }
 
 void loadConfig() {
@@ -161,6 +163,8 @@ void printConfig() {
   Serial.println(cfg.rtcScalePPM);
   Serial.print("fanOnlyDewPointDeltaX10");
   Serial.println(cfg.fanOnlyDewPointDeltaX10);
+  Serial.print("fanAssistDewPointDeltaX10");
+  Serial.println(cfg.fanAssistDewPointDeltaX10);
 }
 
 int timeZoneOffsetHours = 1;
@@ -942,12 +946,12 @@ void show_config(WiFiClient client)
     client.println("<input name='wifi_turn_off' type='number' min='0' max='10000' value='" + String(cfg.wifiTurnOff) + "'><br>");
     client.println("<label>Logging interval (minutes)</label><br>");
     client.println("<input name='logging_interval' type='number' min='1' max='60' value='" + String(cfg.loggingInterval) + "'><br>");
-    client.println("<input type='submit' value='Submit'>");
     client.println("<label>RTC scale adjustment (ppm)</label><br>");
     client.println("<input name='rtcscale_ppm' type='number' min='-1000000' max='1000000' value='" + String(cfg.rtcScalePPM) + "'><br>");
-    client.println("<input type='submit' value='Submit'>");
     client.println("<label>Run only the fan if difference in dew point greater than:</label><br>");
     client.println("<input name='fan_only_dew_point_delta_x10' type='number' min='-1000000' max='1000000' value='" + String(cfg.fanOnlyDewPointDeltaX10) + "'><br>");
+    client.println("<label>Run fan assist if difference in dew point greater than:</label><br>");
+    client.println("<input name='fan_assist_dew_point_delta_x10' type='number' min='-1000000' max='1000000' value='" + String(cfg.fanAssistDewPointDeltaX10) + "'><br>");
     client.println("<input type='submit' value='Submit'>");
     client.println("</form>");
     client.println("</body></html>");
@@ -1006,7 +1010,7 @@ typedef struct  {
 } ConfigLabel;
 
 
-#define NUM_CONFIG_LABELS 12
+#define NUM_CONFIG_LABELS 13
 ConfigLabel configLabels[NUM_CONFIG_LABELS] = {
   { "light_threshold_on", &cfg.lightThresholdOn },
   { "light_threshold_off", &cfg.lightThresholdOff },
@@ -1019,7 +1023,8 @@ ConfigLabel configLabels[NUM_CONFIG_LABELS] = {
   { "wifi_turn_off", &cfg.wifiTurnOff },
   { "logging_interval", &cfg.loggingInterval },
   { "rtcscale_ppm", &cfg.rtcScalePPM },
-  { "fan_only_dew_point_delta_x10", &cfg.fanOnlyDewPointDeltaX10 }
+  { "fan_only_dew_point_delta_x10", &cfg.fanOnlyDewPointDeltaX10 },
+  { "fan_assist_dew_point_delta_x10", &cfg.fanAssistDewPointDeltaX10 },
 };
 
 void parseConfig(String line)
@@ -1230,69 +1235,27 @@ void loop() {
       float interior_dew = calc_dew_point(temp, humidity);
       float exterior_dew = calc_dew_point(temp_ext, humidity_ext);
 
+      // By default, check again in one second (may get overridden later)
+      next_update_state = millis() + 1000;
 
+      int humidityTargetDehumidifier = on_dehumidifier ? cfg.humidityTargetDehumidifierOff : cfg.humidityTargetDehumidifierOn;
+      int humidityTargetFan = on_fan ? cfg.humidityTargetFanOff : cfg.humidityTargetFanOn;
+      int dew_point_delta = interior_dew - exterior_dew;
 
+      bool dehumidifierShouldBeOn =
+            humidity > humidityTargetDehumidifier
+            && dew_point_delta < cfg.fanOnlyDewPointDeltaX10 * 0.1;
 
+      bool fanShouldBeOn =
+            humidity > humidityTargetFan
+            && dew_point_delta > cfg.fanAssistDewPointDeltaX10 * 0.1;
 
-      // Outside has a lower dew point => do not use dehumidifier
-      if (exterior_dew < interior_dew) {
-        if (on_dehumidifier) {
-          on_dehumidifier = 0;
-          change_screen_state = 1;
-        }
-
-        if (on_fan && humidity <= cfg.humidityTargetFanOff) {
-          Serial.print("Reached target humidity with fan on ");
-          Serial.print(humidity);
-          Serial.print(" <= ");
-          Serial.print(cfg.humidityTargetFanOff);
-          Serial.println(" => turn off fan");
+      if (on_dehumidifier != dehumidifierShouldBeOn ||
+          on_fan != fanShouldBeOn) {
+          on_dehumidifier = dehumidifierShouldBeOn;
+          on_fan = fanShouldBeOn;
           next_update_state = millis() + 1000 * cfg.minTimeOff;
-          on_fan = 0;
           change_screen_state = 1;
-        } else if (!on_fan && humidity > cfg.humidityTargetFanOn) {
-          Serial.print("Exceeded target humidity with fan off ");
-          Serial.print(humidity);
-          Serial.print(" > ");
-          Serial.print(cfg.humidityTargetFanOn);
-          Serial.println(" => turn on fan");
-          next_update_state = millis() + 1000 * cfg.minTimeOn;
-          on_fan = 1;
-          change_screen_state = 1;
-        } else {
-          // Serial.print("Keep fan ");
-          // Serial.println(on_fan ? "on" : "off");
-          next_update_state = millis() + 1000;
-        }
-      } else {
-        if (on_fan) {
-          on_fan = 0;
-          change_screen_state = 1;
-        }
-
-        if (on_dehumidifier && humidity <= cfg.humidityTargetDehumidifierOff) {
-          Serial.print("Reached target humidity with dehumidifier on ");
-          Serial.print(humidity);
-          Serial.print(" <= ");
-          Serial.print(cfg.humidityTargetDehumidifierOff);
-          Serial.println(" => turn off dehumidifier");
-          next_update_state = millis() + 1000 * cfg.minTimeOff;
-          on_dehumidifier = 0;
-          change_screen_state = 1;
-        } else if (!on_dehumidifier && humidity > cfg.humidityTargetDehumidifierOn) {
-          Serial.print("Exceeded target humidity with dehumidifier off ");
-          Serial.print(humidity);
-          Serial.print(" > ");
-          Serial.print(cfg.humidityTargetDehumidifierOn);
-          Serial.println(" => turn on dehumidifier");
-          next_update_state = millis() + 1000 * cfg.minTimeOn;
-          on_dehumidifier = 1;
-          change_screen_state = 1;
-        } else {
-          // Serial.print("Keep dehumidifier ");
-          // Serial.println(on_dehumidifier ? "on" : "off");
-          next_update_state = millis() + 1000;
-        }
       }
   }
 
