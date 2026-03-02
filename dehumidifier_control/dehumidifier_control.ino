@@ -640,7 +640,7 @@ RTCTime getCorrectedRTCTime() {
   RTCTime currentTime;
   RTC.getTime(currentTime);
   uint32_t rtcNow = currentTime.getUnixTime();
-  Serial.print("Read rtcNow = ");
+  /*Serial.print("Read rtcNow = ");
   Serial.println(rtcNow);
   Serial.print("Scale: ");
   Serial.print(refRTC);
@@ -648,12 +648,12 @@ RTCTime getCorrectedRTCTime() {
   Serial.print(rtcNow);
   Serial.print(" - ");
   Serial.print(refRTC);
-  Serial.print(") * ");
+  Serial.print(") * ");*/
   double rtcScale = 1.0 + ((double)cfg.rtcScalePPM / 1000000.0);
-  Serial.print(rtcScale);
+  // Serial.print(rtcScale);
   int corrected = refRTC + (rtcNow - refRTC) * rtcScale;
-  Serial.print(" = ");
-  Serial.println(corrected);
+  // Serial.print(" = ");
+  // Serial.println(corrected);
   if (is_dst(corrected)) {
     corrected += 60 * 60; // Correct for daylight savings time (as defined in Europe)
   }
@@ -848,8 +848,8 @@ void update_force_screen()
 
 void html_directory(WiFiClient client, File root, const char *dirname)
 {
-    Serial.print("html_directory: ");
-    Serial.println(dirname);
+    // Serial.print("html_directory: ");
+    // Serial.println(dirname);
     while (true)
     {
       File entry = root.openNextFile();
@@ -859,8 +859,8 @@ void html_directory(WiFiClient client, File root, const char *dirname)
 
       // if (!entry.isDirectory())
       {
-        Serial.print("Found ");
-        Serial.println(entry.name());
+        // Serial.print("Found ");
+        // Serial.println(entry.name());
         client.print("<p><a href=\"http://");
         IPAddress ip = WiFi.localIP();
         client.print(ip);
@@ -969,8 +969,8 @@ void show_file(WiFiClient client, const char *name)
      // HTTP headers always start with a response code (e.g. HTTP/1.1 200 OK)
     // and a content-type so the client knows what's coming, then a blank line:
 
-    Serial.print("Reading file: ");
-    Serial.println(name);
+    // Serial.print("Reading file: ");
+    // Serial.println(name);
     if (!SD.exists(name)) {
         client.println("HTTP/1.1 404 Not Found");
         client.println("Connection: close");
@@ -1055,10 +1055,10 @@ void parseConfig(String line)
             p = r;
           }
           int i;
-          Serial.print("Set config ");
+          /* Serial.print("Set config ");
           Serial.print(label);
           Serial.print(" to ");
-          Serial.println(valstr);
+          Serial.println(valstr); */
 
           for(i = 0; i < NUM_CONFIG_LABELS; i++) {
               if (strcmp(label.c_str(), configLabels[i].label) == 0) {
@@ -1066,9 +1066,9 @@ void parseConfig(String line)
                   break;
               }
           }
-          if (i == NUM_CONFIG_LABELS) {
+          /*if (i == NUM_CONFIG_LABELS) {
             Serial.println("Not found");
-          }
+          }*/
         } else {
           p = q; // Shouldn't happen
         }
@@ -1102,7 +1102,7 @@ void handle_web_server()
     while (client.connected() &&            // loop while the client's connected
            client.available()) {             // if there's bytes to read from the client,
         char c = client.read();             // read a byte, then
-        Serial.write(c);                    // print it out to the serial monitor
+        // Serial.write(c);                    // print it out to the serial monitor
         if (c == '\n') {                    // if the byte is a newline character
           // if the current line is blank, you got two newline characters in a row.
           // that's the end of the client HTTP request, so send a response:
@@ -1139,18 +1139,18 @@ void handle_web_server()
         }
     }
     if (setConfig) {
-      Serial.println("Read body");
+      // Serial.println("Read body");
      while (client.connected() &&            // loop while the client's connected
             client.available()) {  
         char c = client.read();             // read a byte, then
-        Serial.write(c);                    // print it out to the serial monitor
+        // Serial.write(c);                    // print it out to the serial monitor
         if (c == '\n') {                    // if the byte is a newline character
           break;
         } else if (c != '\r') {
           currentLine += c;
         }
      }
-     Serial.println("Done read body");
+     // Serial.println("Done read body");
      parseConfig(currentLine);
      next_turn_off_wifi = millis() + 1000 * 60 * cfg.wifiTurnOff;
       show_index_html(client);
@@ -1450,10 +1450,7 @@ void loop() {
         if (wifi_status == WL_CONNECTED) {
           Serial.println("Connected");
 
-
           server_begin_time = millis() + 10000;
-        } else {
-          Serial.println("Not connected");
         }
       }
       counter_wifi --;
