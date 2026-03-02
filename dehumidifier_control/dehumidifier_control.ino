@@ -100,14 +100,14 @@ void setDefaultConfig() {
   cfg.magic = CFG_MAGIC;
   cfg.version = CFG_VERSION;
   cfg.lightThresholdOn = 12;
-  cfg.lightThresholdOff = 8;
+  cfg.lightThresholdOff = 1;
   cfg.humidityTargetFanOn = 45;
   cfg.humidityTargetFanOff = 35;
-  cfg.humidityTargetDehumidifierOn = 75;
-  cfg.humidityTargetDehumidifierOff = 70;
+  cfg.humidityTargetDehumidifierOn = 70;
+  cfg.humidityTargetDehumidifierOff = 60;
   cfg.minTimeOn = 60; // seconds
   cfg.minTimeOff = 60; // seconds
-  cfg.wifiTurnOff = 5; // minutes
+  cfg.wifiTurnOff = 0; // minutes
   cfg.loggingInterval = 15; // minutes
 }
 
