@@ -1514,11 +1514,13 @@ void loop() {
       }
     }
   }
-  delta = (signed long)(millis() - next_update_rtc_time);
-  if (delta >= 0) {
-    Serial.println("Update RTC");
-    updateTimeRTC();
-    next_update_rtc_time = millis() + (long)25 * 60 * 60 * 1000; // update the RTC via NTP in roughly 25 hours
+  if (setRTC) {
+    delta = (signed long)(millis() - next_update_rtc_time);
+    if (delta >= 0) {
+      Serial.println("Update RTC");
+      updateTimeRTC();
+      next_update_rtc_time = millis() + (long)25 * 60 * 60 * 1000; // update the RTC via NTP in roughly 25 hours
+    }
   }
 #endif
 
