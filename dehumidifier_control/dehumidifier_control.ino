@@ -80,10 +80,13 @@ struct Config {
   int minTimeOff;   // Seconds
   int wifiTurnOff;  // Minutes
   int loggingInterval; // Minutes
+  int rtcScalePPM;
 };
 
+uint32_t refRTC = 0;
+
 static constexpr uint32_t CFG_MAGIC = 0xC0FFEE42;
-static constexpr uint16_t CFG_VERSION = 1;
+static constexpr uint16_t CFG_VERSION = 3;
 static constexpr int EEPROM_CONFIG_ADDR = 0;
 
 #define EEPROM_ADDR_TARGET_HUMIDITY_FAN 0
@@ -109,6 +112,7 @@ void setDefaultConfig() {
   cfg.minTimeOff = 60; // seconds
   cfg.wifiTurnOff = 0; // minutes
   cfg.loggingInterval = 15; // minutes
+  cfg.rtcScalePPM =  -28742;
 }
 
 void loadConfig() {
@@ -150,20 +154,23 @@ void printConfig() {
   Serial.println(cfg.wifiTurnOff);
   Serial.print("loggingInterval: ");
   Serial.println(cfg.loggingInterval);
+  Serial.print("rtcScalePPM: ");
+  Serial.println(cfg.rtcScalePPM);
 }
 
+int timeZoneOffsetHours = 1;
 
 void setTimeRTC() {
   RTC.begin();
-  Serial.println("\nStarting connection to server...");
+  Serial.println("\nStarting connection to NTP server...");
   timeClient.begin();
   timeClient.update();
 
   // Get the current date and time from an NTP server and convert
   // it to UTC +1 by passing the time zone offset in hours.
   // You may change the time zone offset to your local one.
-  auto timeZoneOffsetHours = 1;
   auto unixTime = timeClient.getEpochTime() + (timeZoneOffsetHours * 3600);
+  refRTC = unixTime;
   Serial.print("Unix time = ");
   Serial.println(unixTime);
   RTCTime timeToSet = RTCTime(unixTime);
@@ -173,6 +180,48 @@ void setTimeRTC() {
   RTCTime currentTime;
   RTC.getTime(currentTime); 
   Serial.println("The RTC was just set to: " + String(currentTime));
+}
+
+void updateTimeRTC(WiFiClient client) {
+   client.println("HTTP/1.1 200 OK");
+   client.println("Content-type:text/html");
+   client.println();
+
+  Serial.println("\nStarting connection to NTP server...");
+  timeClient.update();
+
+  // Get the current date and time from an NTP server and convert
+  // it to UTC +1 by passing the time zone offset in hours.
+  // You may change the time zone offset to your local one.
+
+  uint32_t newUnixTime = timeClient.getEpochTime() + (timeZoneOffsetHours * 3600);
+
+  client.print("<p>newUnixTime = ");
+  client.print(newUnixTime);
+  client.print(" delta = ");
+  client.print(newUnixTime - refRTC);
+  client.print("</p>");
+
+  RTCTime currentTime;
+  RTC.getTime(currentTime);
+  uint32_t rtcTime = currentTime.getUnixTime();
+  client.print("<p>rtcTime = ");
+  client.print(rtcTime);
+  client.print(" delta = ");
+  client.print(rtcTime - refRTC);
+  client.print("</p>");
+
+  double rtcScale = (double)(newUnixTime - refRTC) / (double)(rtcTime - refRTC);
+  cfg.rtcScalePPM = (rtcScale - 1.0) * 1000000;
+  client.print("<p>newScaleFactor = ");
+  client.print(rtcScale);
+  client.print(" ppm = ");
+  client.print(cfg.rtcScalePPM);
+  client.print("</p>");
+  client.print("</p></body></html>");
+
+  // The HTTP response ends with another blank line:
+  client.println();
 }
 
 void error(const char *msgStr) {
@@ -600,6 +649,27 @@ float humidity = 0;
 float temp_ext = 11.3;
 float humidity_ext = 37;
 
+RTCTime getCorrectedRTCTime() {
+  RTCTime currentTime;
+  RTC.getTime(currentTime);
+  uint32_t rtcNow = currentTime.getUnixTime();
+  Serial.print("Read rtcNow = ");
+  Serial.println(rtcNow);
+  Serial.print("Scale: ");
+  Serial.print(refRTC);
+  Serial.print(" + (");
+  Serial.print(rtcNow);
+  Serial.print(" - ");
+  Serial.print(refRTC);
+  Serial.print(") * ");
+  double rtcScale = 1.0 + ((double)cfg.rtcScalePPM / 1000000.0);
+  Serial.print(rtcScale);
+  int corrected = refRTC + (rtcNow - refRTC) * rtcScale;
+  Serial.print(" = ");
+  Serial.println(corrected);
+  return RTCTime(corrected);
+}
+
 void write_to_sd()
 {
     RTCTime currentTime;
@@ -831,6 +901,11 @@ void show_index_html(WiFiClient client)
 
     client.println("<html><body>");
     char buf[128];
+
+    RTCTime currentTime = getCorrectedRTCTime();
+    client.print("<p>");
+    client.print(String(currentTime));
+    client.println("</p>");
     client.print("<p style=\"font-size:7vw;\">IN: ");
     float dew = calc_dew_point(temp, humidity);
     sprintf(buf, "%.1fC %.1f%% Dew %.1f", temp, humidity, dew);
@@ -853,8 +928,6 @@ void show_index_html(WiFiClient client)
     // The HTTP response ends with another blank line:
     client.println();
 }
-
-
 
   int minTimeOn;   // Seconds
   int minTimeOff;   // Seconds
@@ -887,6 +960,9 @@ void show_config(WiFiClient client)
     client.println("<input name='wifi_turn_off' type='number' min='0' max='10000' value='" + String(cfg.wifiTurnOff) + "'><br>");
     client.println("<label>Logging interval (minutes)</label><br>");
     client.println("<input name='logging_interval' type='number' min='1' max='60' value='" + String(cfg.loggingInterval) + "'><br>");
+    client.println("<input type='submit' value='Submit'>");
+    client.println("<label>RTC scale adjustment (ppm)</label><br>");
+    client.println("<input name='rtcscale_ppm' type='number' min='-1000000' max='1000000' value='" + String(cfg.rtcScalePPM) + "'><br>");
     client.println("<input type='submit' value='Submit'>");
     client.println("</form>");
     client.println("</body></html>");
@@ -944,7 +1020,8 @@ typedef struct  {
   int *valptr;
 } ConfigLabel;
 
-#define NUM_CONFIG_LABELS 10
+
+#define NUM_CONFIG_LABELS 11
 ConfigLabel configLabels[NUM_CONFIG_LABELS] = {
   { "light_threshold_on", &cfg.lightThresholdOn },
   { "light_threshold_off", &cfg.lightThresholdOff },
@@ -955,7 +1032,8 @@ ConfigLabel configLabels[NUM_CONFIG_LABELS] = {
   { "min_time_on", &cfg.minTimeOn },
   { "min_time_off", &cfg.minTimeOff },
   { "wifi_turn_off", &cfg.wifiTurnOff },
-  { "logging_interval", &cfg.loggingInterval }
+  { "logging_interval", &cfg.loggingInterval },
+  { "rtcscale_ppm", &cfg.rtcScalePPM }
 };
 
 void parseConfig(String line)
@@ -1050,6 +1128,8 @@ void handle_web_server()
               } else if (strcmp(filename, "config.html") == 0) {
                 Serial.println("Show config");
                 show_config(client);
+              } else if (strcmp(filename, "ntp.html") == 0) {
+                updateTimeRTC(client);
               } else {
                 Serial.print("Show file:");
                 Serial.println(filename);
