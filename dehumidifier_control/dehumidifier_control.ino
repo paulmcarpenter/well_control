@@ -326,8 +326,30 @@ void printWifiStatus() {
 }
 #endif
 
-const uint8_t icon_wifi_8x8[] PROGMEM = {
+const uint8_t icon_wifi_no_ip_8x8[] PROGMEM = {
 
+  0b01100111,
+  0b01010101,
+  0b01010111,
+  0b00000000,
+  0b01110110,
+  0b00100101,
+  0b00100110,
+  0b01110100,
+};
+
+const uint8_t icon_wifi_ip_8x8[] PROGMEM = {
+  0b01110110,
+  0b00100101,
+  0b00100110,
+  0b01110100,
+  0b00000000,
+  0b00011100,
+  0b00000000,
+  0b00001000
+};
+
+const uint8_t icon_wifi_8x8[] PROGMEM = {
   0b00000000,
   0b01111111,
   0b00000000,
@@ -335,8 +357,7 @@ const uint8_t icon_wifi_8x8[] PROGMEM = {
   0b00000000,
   0b00011100,
   0b00000000,
-  0b00001000,
-  0b00000000
+  0b00001000
 };
 
 const uint8_t icon_fan_on_16x16[] PROGMEM = {
@@ -447,6 +468,8 @@ int on_dehumidifier = 0;
 int force_fan = 0;
 int force_dehumidifier = 0;
 unsigned long unforce_time = 0; 
+unsigned long server_begin_time = 0;
+int server_begun = 0;
 
 int last_on_fan = 0; // write to SD whenever values change
 int last_on_dehumidifier = 0;
@@ -622,10 +645,16 @@ void write_to_sd()
 void update_icons(int include_menu)
 {
 #ifdef WIFI
-   if (wifi_status == WL_CONNECTED) {
+    if (wifi_status == WL_CONNECTED) {
       IPAddress ip = WiFi.localIP();
       if (ip[0] != 0) {
-        u8g2.drawBitmap(4, 2, 1, 8, icon_wifi_8x8);
+        if (server_begun) {
+            u8g2.drawBitmap(4, 2, 1, 8, icon_wifi_8x8);
+        } else {
+           u8g2.drawBitmap(4, 2, 1, 8, icon_wifi_ip_8x8);
+        }
+      } else {
+           u8g2.drawBitmap(4, 2, 1, 8, icon_wifi_no_ip_8x8);
       }
     }
 #endif
@@ -1062,7 +1091,6 @@ int screen_state = 0;
 int button0 = 0;
 int button1 = 0;
 int button2 = 0;
-int server_begun = 0;
 bool display_on = 1;
 int cc = 0;
 
@@ -1379,6 +1407,7 @@ void loop() {
         counter_wifi = 10; // wait one second before trying again
         if (wifi_status == WL_CONNECTED) {
           Serial.println("Connected");
+          server_begin_time = millis() + 10000;
         } else {
           Serial.println("Not connected");
         }
@@ -1387,18 +1416,19 @@ void loop() {
     } else {
       IPAddress ip = WiFi.localIP();
       if (!server_begun && ip[0] != 0) {
-        if (!setRTC) {
-          setTimeRTC();
-          setRTC = 1;
-        }
+          signed long delta = (signed long)(millis() - server_begin_time);
+          if (delta >= 0) {
+                
+            if (!setRTC) {
+              setTimeRTC();
+              setRTC = 1;
+            }
 
-        Serial.println("Start server with IP = ");
-        Serial.println(ip);
-        Serial.println("Wait 1 second for WiFi to stabilize?");
-        delay(1000);
-        Serial.println("Start web server");
-        server_begun = 1;
-        server.begin();   // start the web server on port 80
+            Serial.println("Start server with IP = ");
+            Serial.println(ip);
+            server_begun = 1;
+            server.begin();   // start the web server on port 80
+          }
       }
     }
   }
