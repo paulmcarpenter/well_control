@@ -1216,6 +1216,14 @@ void loop() {
   bool down1 = pressed1 && !button1;
   bool down2 = pressed2 && !button2;
 
+  // This might happen when there is an I2C glitch
+  if ( (int)down0 + (int)down1 + (int)down2 >= 2) {
+    // Ignore if more than one button pressed at the same time
+    down0 = 0;
+    down1 = 0;
+    down2 = 0;
+  }
+
   if (pressed0 || pressed1 || pressed2) {
       if (!wifi_enabled) {
           Serial.println("Turn on the wifi");
