@@ -1454,7 +1454,7 @@ void loop() {
         wifi_loading_screen();
         // Connect to WPA/WPA2 network. Change this line if using open or WEP network:
         wifi_status = WiFi.begin(ssid, pass);
-        counter_wifi = 10; // wait one second before trying again
+        counter_wifi = 100; // wait one second before trying again
         if (wifi_status == WL_CONNECTED) {
           Serial.println("Connected");
 
