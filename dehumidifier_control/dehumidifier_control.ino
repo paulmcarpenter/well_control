@@ -1094,71 +1094,74 @@ void handle_web_server()
   WiFiClient client = server.available();   // listen for incoming clients
   bool setConfig = 0;
 
-  if (client) {                             // if you get a client,
-    next_turn_off_wifi = millis() + 1000 * 60 * cfg.wifiTurnOff;
-    Serial.println("new client");           // print a message out the serial port
-    String currentLine = "";                // make a String to hold incoming data from the client
-    while (client.connected() &&            // loop while the client's connected
-           client.available()) {             // if there's bytes to read from the client,
-        char c = client.read();             // read a byte, then
-        // Serial.write(c);                    // print it out to the serial monitor
-        if (c == '\n') {                    // if the byte is a newline character
-          // if the current line is blank, you got two newline characters in a row.
-          // that's the end of the client HTTP request, so send a response:
-          if (currentLine.length() == 0) {
-            break;
-          } else {    // if you got a newline, then clear currentLine:
-            if (currentLine.startsWith("GET /")) {
-              char filename[256];
-              const char *p = currentLine.c_str() + 5;
-              char *q = filename;
-              while (*p != ' ' && *p != 0) {
-                *q++ = *p++;
-              }
-              *q = 0;
-              if (filename[0] == 0) {
-                Serial.println("Show index.html");
-                show_index_html(client);
-              } else if (strcmp(filename, "config.html") == 0) {
-                Serial.println("Show config");
-                show_config(client);
-              } else {
-                Serial.print("Show file:");
-                Serial.println(filename);
-                show_file(client, filename);
-              }
-            } else if (currentLine.startsWith("POST /save")) {
-                Serial.print("Set config:");
-                setConfig = 1;
-            } 
-            currentLine = "";
-          }
-        } else if (c != '\r') {  // if you got anything else but a carriage return character,
-          currentLine += c;      // add it to the end of the currentLine
-        }
-    }
-    if (setConfig) {
-      // Serial.println("Read body");
-     while (client.connected() &&            // loop while the client's connected
-            client.available()) {  
-        char c = client.read();             // read a byte, then
-        // Serial.write(c);                    // print it out to the serial monitor
-        if (c == '\n') {                    // if the byte is a newline character
-          break;
-        } else if (c != '\r') {
-          currentLine += c;
-        }
-     }
-     // Serial.println("Done read body");
-     parseConfig(currentLine);
-     next_turn_off_wifi = millis() + 1000 * 60 * cfg.wifiTurnOff;
-      show_index_html(client);
-    }
-
-    // close the connection:
-    client.stop();
-    Serial.println("client disconnected");
+  if (!client) {
+    return;         // Return if no client
   }
+  
+  // if you get a client,
+  next_turn_off_wifi = millis() + 1000 * 60 * cfg.wifiTurnOff;
+  Serial.println("new client");           // print a message out the serial port
+  String currentLine = "";                // make a String to hold incoming data from the client
+  while (client.connected() &&            // loop while the client's connected
+          client.available()) {             // if there's bytes to read from the client,
+      char c = client.read();             // read a byte, then
+      // Serial.write(c);                    // print it out to the serial monitor
+      if (c == '\n') {                    // if the byte is a newline character
+        // if the current line is blank, you got two newline characters in a row.
+        // that's the end of the client HTTP request, so send a response:
+        if (currentLine.length() == 0) {
+          break;
+        } else {    // if you got a newline, then clear currentLine:
+          if (currentLine.startsWith("GET /")) {
+            char filename[256];
+            const char *p = currentLine.c_str() + 5;
+            char *q = filename;
+            while (*p != ' ' && *p != 0) {
+              *q++ = *p++;
+            }
+            *q = 0;
+            if (filename[0] == 0) {
+              Serial.println("Show index.html");
+              show_index_html(client);
+            } else if (strcmp(filename, "config.html") == 0) {
+              Serial.println("Show config");
+              show_config(client);
+            } else {
+              Serial.print("Show file:");
+              Serial.println(filename);
+              show_file(client, filename);
+            }
+          } else if (currentLine.startsWith("POST /save")) {
+              Serial.print("Set config:");
+              setConfig = 1;
+          } 
+          currentLine = "";
+        }
+      } else if (c != '\r') {  // if you got anything else but a carriage return character,
+        currentLine += c;      // add it to the end of the currentLine
+      }
+  }
+  if (setConfig) {
+    // Serial.println("Read body");
+    while (client.connected() &&            // loop while the client's connected
+          client.available()) {  
+      char c = client.read();             // read a byte, then
+      // Serial.write(c);                    // print it out to the serial monitor
+      if (c == '\n') {                    // if the byte is a newline character
+        break;
+      } else if (c != '\r') {
+        currentLine += c;
+      }
+    }
+    // Serial.println("Done read body");
+    parseConfig(currentLine);
+    next_turn_off_wifi = millis() + 1000 * 60 * cfg.wifiTurnOff;
+    show_index_html(client);
+  }
+
+  // close the connection:
+  client.stop();
+  Serial.println("client disconnected");
 }
 
 
