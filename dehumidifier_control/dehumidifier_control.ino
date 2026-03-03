@@ -574,14 +574,14 @@ static void draw_data(int y_min, int y_max, const float *data, int x_skip, int *
 
   if (min_y < max_y) {
     float scale = (y_max - y_min) * 1.0 / (max_y - min_y);
-    int y_old = NAN;
+    int y_old = -1;
     int j = 0;
     for(int i = 0; i<CHART_LEN; i ++) {
       int x = CHART_X_MIN + i;
       float u = data[(i+chart_pos) % CHART_LEN];
       if (!isnan(u)) {
         int y = y_max - (int)((u-min_y)*scale);
-        if (!isnan(y_old)) {
+        if (y_old >= 0) {
           while (y > y_old) {
             { j++; if ((j%x_skip)==0) u8g2.drawPixel(x, y_old); }
             y_old ++;
