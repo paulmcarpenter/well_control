@@ -514,7 +514,7 @@ int force_fan = 0;
 int force_dehumidifier = 0;
 unsigned long unforce_time = 0; 
 unsigned long server_begin_time = 0;
-int server_begun = 0;
+bool server_running = false;
 
 int last_on_fan = 0; // write to SD whenever values change
 int last_on_dehumidifier = 0;
@@ -709,7 +709,7 @@ void update_icons(int include_menu)
     if (wifi_status == WL_CONNECTED) {
       IPAddress ip = WiFi.localIP();
       if (ip[0] != 0) {
-        if (server_begun) {
+        if (server_running) {
             u8g2.drawBitmap(4, 2, 1, 8, icon_wifi_8x8);
         } else {
            u8g2.drawBitmap(4, 2, 1, 8, icon_wifi_ip_8x8);
@@ -1293,7 +1293,7 @@ static inline void wifi_connect_or_disconnect()
         }
       }
       counter_wifi --;
-    } else if (!server_begun) {
+    } else if (!server_running) {
       // Connected, but server not yet begun: do we have an IP address?
       IPAddress ip = WiFi.localIP();
       if (ip[0] != 0) {
@@ -1313,7 +1313,7 @@ static inline void wifi_connect_or_disconnect()
 
             Serial.println("Start server with IP = ");
             Serial.println(ip);
-            server_begun = 1;
+            server_running = true;
             server.begin();   // start the web server on port 80
           }
       }
@@ -1335,15 +1335,15 @@ static inline void wifi_connect_or_disconnect()
       server.end();
       WiFi.end();
       wifi_enabled = 0;
-      server_begun = 0;
+      server_running = false;
     }
   }
 }
 
 void loop() {
 
-  if (server_begun) {
-        // Required for ArduinoMDNS library
+  if (server_running) {
+      // Required for ArduinoMDNS library
       mdns.run();
       handle_web_server();
   }
@@ -1407,7 +1407,7 @@ void loop() {
     change_screen_state |= update_state();
   }
 
-  if (server_begun) {
+  if (setRTC) {
     // Need time set up via NTP
     long delta = millis() - next_write_to_sd;
     if (delta >= 0 || on_fan != last_on_fan || on_dehumidifier != last_on_dehumidifier) {
@@ -1469,7 +1469,7 @@ void loop() {
 
   wifi_connect_or_disconnect();
 
-  if (setRTC && server_begun) {
+  if (setRTC && server_running) {
     delta = (signed long)(millis() - next_update_rtc_time);
     if (delta >= 0) {
       Serial.println("Update RTC");
