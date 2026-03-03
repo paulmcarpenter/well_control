@@ -1209,7 +1209,7 @@ void loop() {
     next_update_log = millis() + interval;
   } 
 
-  if (update_log || counter_disp == 0 || update_state) {
+  if (do_update_log || counter_disp == 0 || update_state) {
     // Get humidity and temperature
     temp = NAN;
     int delayTime = 10;
