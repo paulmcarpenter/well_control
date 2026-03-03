@@ -1116,7 +1116,7 @@ static void handle_web_server()
       }
     }
     // Serial.println("Done read body");
-    parseConfig(currentLine);
+    parseConfig(body);
     next_turn_off_wifi = millis() + 1000 * 60 * cfg.wifiTurnOff;
     show_index_html(client);
   }
