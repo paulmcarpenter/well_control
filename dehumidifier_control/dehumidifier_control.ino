@@ -1384,26 +1384,24 @@ void loop() {
     if (isnan(temp) || isnan(humidity) || isnan(temp_ext) || isnan(humidity_ext)) {
 
       nanCount ++;
-      if (measurements_valid) {
-        // Previously valid: capture time of the first NaN
+      if (timeOfFirstNaN == 0)
         timeOfFirstNaN = millis();
-      } else {
-        if ((millis() - timeOfFirstNaN) > 1000 * 60 * 10) {
-          // Ten minutes of NaN => reboot board
-          delay(1000);
 
-          // Can only reset the Renesas SoC, not the WiFi module
-          // Turn off the WiFi for safety
-          if (wifi_enabled) {
-            if (server_running) {
-               server.end();
-            }
-            WiFi.end();
-            delay(1000);
+      if ((millis() - timeOfFirstNaN) > 1000 * 60 * 10) {
+        // Ten minutes of NaN => reboot board
+        delay(1000);
+
+        // Can only reset the Renesas SoC, not the WiFi module
+        // Turn off the WiFi for safety
+        if (wifi_enabled) {
+          if (server_running) {
+              server.end();
           }
-          NVIC_SystemReset();
-          while (true) {};
+          WiFi.end();
+          delay(1000);
         }
+        NVIC_SystemReset();
+        while (true) {};
       }
 
       // Reset I2C to try to recover
