@@ -633,24 +633,18 @@ float humidity = 0;
 float temp_ext = 11.3;
 float humidity_ext = 37;
 
-RTCTime getCorrectedRTCTime() {
+static uint32_t getCorrectedRTCUnixTime()
+{
   RTCTime currentTime;
   RTC.getTime(currentTime);
   uint32_t rtcNow = currentTime.getUnixTime();
-  /*Serial.print("Read rtcNow = ");
-  Serial.println(rtcNow);
-  Serial.print("Scale: ");
-  Serial.print(refRTC);
-  Serial.print(" + (");
-  Serial.print(rtcNow);
-  Serial.print(" - ");
-  Serial.print(refRTC);
-  Serial.print(") * ");*/
   double rtcScale = 1.0 + ((double)cfg.rtcScalePPM / 1000000.0);
-  // Serial.print(rtcScale);
-  int corrected = refRTC + (rtcNow - refRTC) * rtcScale;
-  // Serial.print(" = ");
-  // Serial.println(corrected);
+  return refRTC + (rtcNow - refRTC) * rtcScale;
+}
+
+static RTCTime getCorrectedRTCTime()
+{
+  uint32_t corrected = getCorrectedRTCUnixTime();
   if (is_dst(corrected)) {
     corrected += 60 * 60; // Correct for daylight savings time (as defined in Europe)
   }
