@@ -952,6 +952,20 @@ static void html_directory(WiFiClient client, File root, const char *dirname)
     root.close();
 }
 
+static void send_404(WiFiClient &client) {
+  client.println("HTTP/1.1 404 Not Found");
+  client.println("Connection: close");
+  client.println();
+}
+
+static void send_500(WiFiClient &client, const char *msg) {
+  client.println("HTTP/1.1 500 Internal Server Error");
+  client.println("Content-Type: text/plain; charset=utf-8");
+  client.println("Connection: close");
+  client.println();
+  client.println(msg);
+}
+
 static void show_status_json(WiFiClient client)
 {
   client.println("HTTP/1.1 200 OK");
@@ -1068,6 +1082,126 @@ static void show_list_json(WiFiClient client, const char *dirArg)
   d.close();
   client.print("]}");
   client.println();
+}
+
+static bool read_line(WiFiClient &client, String &out, unsigned long timeout_ms = 1000) {
+  out = "";
+  unsigned long t0 = millis();
+  while ((millis() - t0) < timeout_ms) {
+    while (client.available()) {
+      char c = client.read();
+      if (c == '\r') continue;
+      if (c == '\n') return true;
+      out += c;
+      if (out.length() > 512) return true; // safety
+    }
+    delay(1);
+  }
+  return out.length() > 0;
+}
+
+static int parse_content_length(const String &h) {
+  // expects "Content-Length: 123"
+  int idx = h.indexOf(':');
+  if (idx < 0) return -1;
+  return h.substring(idx + 1).toInt();
+}
+
+static String get_query_param(const String &path, const char *key) {
+  // path like "/upload?name=/index.html"
+  int q = path.indexOf('?');
+  if (q < 0) return "";
+  String qs = path.substring(q + 1);
+  String k = String(key) + "=";
+  int p = qs.indexOf(k);
+  if (p < 0) return "";
+  p += k.length();
+  int e = qs.indexOf('&', p);
+  String v = (e < 0) ? qs.substring(p) : qs.substring(p, e);
+
+  // minimal URL decode for %xx and '+'
+  String out = "";
+  for (int i = 0; i < (int)v.length(); i++) {
+    char c = v[i];
+    if (c == '+') c = ' ';
+    if (c == '%' && i + 2 < (int)v.length()) {
+      auto hex = [](char x)->int {
+        if (x>='0'&&x<='9') return x-'0';
+        if (x>='a'&&x<='f') return 10 + x-'a';
+        if (x>='A'&&x<='F') return 10 + x-'A';
+        return 0;
+      };
+      c = (char)((hex(v[i+1])<<4) | hex(v[i+2]));
+      i += 2;
+    }
+    out += c;
+  }
+  return out;
+}
+
+static void handle_upload(WiFiClient &client, const String &path, const String &firstLine) {
+  // Read headers
+  int contentLen = -1;
+  String line;
+  while (read_line(client, line)) {
+    if (line.length() == 0) break; // end headers
+    if (line.startsWith("Content-Length:") || line.startsWith("Content-length:")) {
+      contentLen = parse_content_length(line);
+    }
+  }
+
+  if (contentLen <= 0) {
+    send_500(client, "Missing/invalid Content-Length");
+    return;
+  }
+
+  String name = get_query_param(path, "name");
+  if (name.length() == 0) name = "/index.html";
+
+  // Safety: only allow writing under root and forbid directory traversal
+  if (name[0] != '/' || name.indexOf("..") >= 0) {
+    send_500(client, "Bad name");
+    return;
+  }
+
+  // Write body to SD
+  if (SD.exists(name.c_str())) {
+    SD.remove(name.c_str());
+  }   
+  File f = SD.open(name.c_str(), FILE_WRITE);
+  if (!f) { send_500(client, "SD open for write failed"); return; }
+
+  int remaining = contentLen;
+  uint8_t buf[256];
+  unsigned long t0 = millis();
+  while (remaining > 0) {
+    int n = client.read(buf, (remaining > (int)sizeof(buf)) ? (int)sizeof(buf) : remaining);
+    if (n > 0) {
+      f.write(buf, n);
+      remaining -= n;
+      t0 = millis();
+    } else {
+      if (millis() - t0 > 2000) { // timeout waiting for body
+        f.close();
+        send_500(client, "Upload timeout");
+        return;
+      }
+      delay(1);
+    }
+  }
+
+  f.close();
+
+  // Reply
+  client.println("HTTP/1.1 200 OK");
+  client.println("Content-Type: application/json");
+  client.println("Connection: close");
+  client.println();
+  client.print("{\"ok\":true,\"bytes\":");
+  client.print(contentLen);
+  client.print(",\"name\":\"");
+  client.print(name);
+  client.println("\"}");
 }
 
 static void show_index_html(WiFiClient client)
@@ -1439,10 +1573,19 @@ static void handle_web_server()
                 Serial.println(filename);
                 show_file(client, filename);
               }
-            } else if (currentLine.startsWith("POST /save")) {
-                Serial.print("Set config:");
-                setConfig = 1;
-            } 
+            } else if (currentLine.startsWith("POST ")) {
+              int sp1 = currentLine.indexOf(' ');
+              int sp2 = currentLine.indexOf(' ', sp1 + 1);
+              String path = currentLine.substring(sp1 + 1, sp2);
+
+              if (path.startsWith("/upload")) {
+                handle_upload(client, path, currentLine);
+              } else if (path == "/save") {
+                // your config save flow...
+              } else {
+                send_404(client);
+              }
+            }
             currentLine = "";
           }
         } else if (c != '\r') {  // if you got anything else but a carriage return character,
