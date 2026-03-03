@@ -926,6 +926,55 @@ static void html_directory(WiFiClient client, File root, const char *dirname)
     root.close();
 }
 
+static void show_status_json(WiFiClient client)
+{
+  client.println("HTTP/1.1 200 OK");
+  client.println("Content-Type: application/json");
+  client.println("Cache-Control: no-cache");
+  client.println("Connection: close");
+  client.println();
+
+  // Compute dew points once here
+  float dew_in  = calc_dew_point(temp, humidity);
+  float dew_out = calc_dew_point(temp_ext, humidity_ext);
+  float dew_delta = dew_in - dew_out;
+
+  RTCTime currentTime = getCorrectedRTCTime();
+
+  // Build JSON manually (no ArduinoJson needed)
+  client.print("{\"time\":\"");
+  client.print(String(currentTime));
+  client.print("\",");
+
+  client.print("\"in\":{\"t\":");
+  client.print(temp, 1);
+  client.print(",\"h\":");
+  client.print(humidity, 0);
+  client.print(",\"dew\":");
+  client.print(dew_in, 1);
+  client.print("},");
+
+  client.print("\"out\":{\"t\":");
+  client.print(temp_ext, 1);
+  client.print(",\"h\":");
+  client.print(humidity_ext, 0);
+  client.print(",\"dew\":");
+  client.print(dew_out, 1);
+  client.print("},");
+
+  client.print("\"fan\":");
+  client.print(on_fan ? "true" : "false");
+  client.print(",\"dehumidifier\":");
+  client.print(on_dehumidifier ? "true" : "false");
+  client.print(",\"nanCount\":");
+  client.print(nanCount);
+  client.print(",\"dewDelta\":");
+  client.print(dew_delta, 1);
+
+  client.println("}");
+  client.println();
+}
+
 static void show_index_html(WiFiClient client)
 {
   client.println("HTTP/1.1 200 OK");
@@ -1180,6 +1229,8 @@ static void handle_web_server()
               if (filename[0] == 0) {
                 Serial.println("Show index.html");
                 show_index_html(client);
+              } else if (strcmp(filename, "status.json") == 0) {
+                show_status_json(client);
               } else if (strcmp(filename, "config.html") == 0) {
                 Serial.println("Show config");
                 show_config(client);
