@@ -1304,8 +1304,8 @@ static void handle_delete(WiFiClient& client, const String& body) {
   Serial.println(p.c_str());
 
 #ifdef ALLOW_DELETE_VIA_WEB
-  // bool ok = deleteRecursive(p.c_str());
-  // if (!ok) { httpText(client, 500, "delete failed"); return; }
+  bool ok = deleteRecursive(p.c_str());
+  if (!ok) { httpText(client, 500, "delete failed"); return; }
 #endif
 
   httpText(client, 200, "deleted");
@@ -1641,7 +1641,7 @@ static void handle_web_server()
               *q = 0;
               if (filename[0] == 0) {
                 Serial.println("Show index.html");
-                show_index_html(client);
+                show_file(client, "index.htm");
               } else if (strncmp(filename, "status.json", 11) == 0) {
                 show_status_json(client);
               } else if (strncmp(filename, "list.json", 9) == 0) {
