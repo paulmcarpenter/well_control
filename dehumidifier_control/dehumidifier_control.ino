@@ -1162,6 +1162,7 @@ static inline bool update_state()
 }
 
 
+
 int counter_disp = 0;
 int counter_wifi = 0;
 int screen_state = 0;
@@ -1170,6 +1171,108 @@ int button1 = 0;
 int button2 = 0;
 bool display_on = 1;
 int cc = 0;
+
+static inline bool handle_buttons()
+{
+  bool pressed0 = !mcp.digitalRead(BUTTON0_PIN);
+  bool pressed1 = !mcp.digitalRead(BUTTON1_PIN);
+  bool pressed2 = !mcp.digitalRead(BUTTON2_PIN);
+  bool down0 = pressed0 && !button0;
+  bool down1 = pressed1 && !button1;
+  bool down2 = pressed2 && !button2;
+  bool change_screen_state = 0;
+
+  // This might happen when there is an I2C glitch
+  if ( (int)down0 + (int)down1 + (int)down2 >= 2) {
+    // Ignore if more than one button pressed at the same time
+    down0 = 0;
+    down1 = 0;
+    down2 = 0;
+  }
+
+  if (!force_num) {
+    if (down0) {
+      force_num = 1;
+      if (force_duration_idx == NUM_FORCE_DURATIONS-1) {
+        // Was previously cancel
+        force_duration_idx = 1;
+      }
+      if (force_fan) {
+        // Already forced: start with 0 secs option to stop
+        force_duration_idx = 0;
+      }
+      change_screen_state = 1;
+    } else if (down1) {
+      force_num = 2;
+      if (force_duration_idx == NUM_FORCE_DURATIONS-1 or force_duration_idx == 0) {
+        // Was previously cancel
+        force_duration_idx = 1;
+      }
+      if (force_dehumidifier) {
+        // Already forced: start with 0 secs option to stop
+        force_duration_idx = 0;
+      }
+      change_screen_state = 1;
+    } else if (down2) {
+      change_screen_state = 1;
+      screen_state = (1 + screen_state) % 2;
+    }
+  } else if (force_num == 1) {
+    // Force fan
+      if (down0) {
+          // Go to next duration
+          force_duration_idx = (1 + force_duration_idx) % NUM_FORCE_DURATIONS;
+          change_screen_state = 1;
+      } else if (down1) {
+          force_num = 2;
+          change_screen_state = 1;
+      } else if (down2) {
+          if (force_duration_idx < NUM_FORCE_DURATIONS-1) {
+              force_fan = 1;
+              on_fan = 1;
+              force_dehumidifier = 0; 
+              on_dehumidifier = 0;
+              unforce_time = millis() + force_durations[force_duration_idx];
+          }
+          force_num = 0;
+          change_screen_state = 1;
+      }
+  } else {
+    // Force dehumidifier
+      if (down1) {
+          // Go to next duration
+          force_duration_idx = (1 + force_duration_idx) % NUM_FORCE_DURATIONS;
+
+          change_screen_state = 1;
+      } else if (down0) {
+          force_num = 1;
+          change_screen_state = 1;
+      } else if (down2) {
+          if (force_duration_idx < NUM_FORCE_DURATIONS-1) {
+              force_fan = 0;
+              on_fan = 0;
+              force_dehumidifier = 1; 
+              on_dehumidifier = 1;
+              unforce_time = millis() + force_durations[force_duration_idx];
+          }
+          force_num = 0;
+          change_screen_state = 1;
+      }
+  }
+  if (force_num == 1 && !force_fan && force_duration_idx == 0) {
+      // Disable (0 secs): only if currently forced
+      force_duration_idx = 1;
+  }
+  if (force_num == 2 && !force_dehumidifier && force_duration_idx == 0) {
+      // Disable (0 secs): only if currently forced
+      force_duration_idx = 1;
+  }
+
+  button0 = pressed0;
+  button1 = pressed1;
+  button2 = pressed2;
+  return change_screen_state;
+}
 
 void loop() {
 
@@ -1254,22 +1357,9 @@ void loop() {
     change_screen_state = 1;
   }
 
-  bool pressed0 = !mcp.digitalRead(BUTTON0_PIN);
-  bool pressed1 = !mcp.digitalRead(BUTTON1_PIN);
-  bool pressed2 = !mcp.digitalRead(BUTTON2_PIN);
-  bool down0 = pressed0 && !button0;
-  bool down1 = pressed1 && !button1;
-  bool down2 = pressed2 && !button2;
+  change_screen_state |= handle_buttons();
 
-  // This might happen when there is an I2C glitch
-  if ( (int)down0 + (int)down1 + (int)down2 >= 2) {
-    // Ignore if more than one button pressed at the same time
-    down0 = 0;
-    down1 = 0;
-    down2 = 0;
-  }
-
-  if (pressed0 || pressed1 || pressed2) {
+  if (button0 || button1 || button2) {
       if (!wifi_enabled) {
           Serial.println("Turn on the wifi");
           wifi_enabled = 1;
@@ -1287,91 +1377,7 @@ void loop() {
     }
   }
 
-  // Change screen state if necessary
- 
-  // Go to force screen if necessary
-  if (!force_num) {
-    if (down0) {
-      force_num = 1;
-      if (force_duration_idx == NUM_FORCE_DURATIONS-1) {
-        // Was previously cancel
-        force_duration_idx = 1;
-      }
-      if (force_fan) {
-        // Already forced: start with 0 secs option to stop
-        force_duration_idx = 0;
-      }
-      change_screen_state = 1;
-    } else if (down1) {
-      force_num = 2;
-      if (force_duration_idx == NUM_FORCE_DURATIONS-1 or force_duration_idx == 0) {
-        // Was previously cancel
-        force_duration_idx = 1;
-      }
-      if (force_dehumidifier) {
-        // Already forced: start with 0 secs option to stop
-        force_duration_idx = 0;
-      }
-      change_screen_state = 1;
-    } else if (down2) {
-      change_screen_state = 1;
-      screen_state = (1 + screen_state) % 2;
-    }
-  } else if (force_num == 1) {
-    // Force fan
-      if (down0) {
-          // Go to next duration
-          force_duration_idx = (1 + force_duration_idx) % NUM_FORCE_DURATIONS;
-          change_screen_state = 1;
-      } else if (down1) {
-          force_num = 2;
-          change_screen_state = 1;
-      } else if (down2) {
-          if (force_duration_idx < NUM_FORCE_DURATIONS-1) {
-              force_fan = 1;
-              on_fan = 1;
-              force_dehumidifier = 0; 
-              on_dehumidifier = 0;
-              unforce_time = millis() + force_durations[force_duration_idx];
-          }
-          force_num = 0;
-          change_screen_state = 1;
-      }
-  } else {
-    // Force dehumidifier
-      if (down1) {
-          // Go to next duration
-          force_duration_idx = (1 + force_duration_idx) % NUM_FORCE_DURATIONS;
-
-          change_screen_state = 1;
-      } else if (down0) {
-          force_num = 1;
-          change_screen_state = 1;
-      } else if (down2) {
-          if (force_duration_idx < NUM_FORCE_DURATIONS-1) {
-              force_fan = 0;
-              on_fan = 0;
-              force_dehumidifier = 1; 
-              on_dehumidifier = 1;
-              unforce_time = millis() + force_durations[force_duration_idx];
-          }
-          force_num = 0;
-          change_screen_state = 1;
-      }
-  }
-  if (force_num == 1 && !force_fan && force_duration_idx == 0) {
-      // Disable (0 secs): only if currently forced
-      force_duration_idx = 1;
-  }
-  if (force_num == 2 && !force_dehumidifier && force_duration_idx == 0) {
-      // Disable (0 secs): only if currently forced
-      force_duration_idx = 1;
-  }
-
-  button0 = pressed0;
-  button1 = pressed1;
-  button2 = pressed2;
-
+  
   // Control relay
   digitalWrite(FAN_PIN, on_fan ? LOW : HIGH);
   digitalWrite(DEHUMIDIFIER_PIN, on_dehumidifier ? LOW : HIGH);
