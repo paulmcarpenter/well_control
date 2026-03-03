@@ -662,8 +662,7 @@ RTCTime getCorrectedRTCTime() {
 
 void write_to_sd()
 {
-    RTCTime currentTime;
-    RTC.getTime(currentTime); 
+    RTCTime currentTime = getCorrectedRTCTime();
 
     char filename[128];
     char buf[128];
