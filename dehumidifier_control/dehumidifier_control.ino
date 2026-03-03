@@ -1222,6 +1222,39 @@ static void show_config(WiFiClient client)
     client.println();
 }
 
+static const char* getContentType(const char *name)
+{
+  const char *ext = strrchr(name, '.');
+  if (!ext) return "application/octet-stream";
+
+  ext++; // skip the dot
+
+  if (strcasecmp(ext, "html") == 0 || strcasecmp(ext, "htm") == 0)
+    return "text/html; charset=utf-8";
+  if (strcasecmp(ext, "css") == 0)
+    return "text/css";
+  if (strcasecmp(ext, "js") == 0)
+    return "application/javascript";
+  if (strcasecmp(ext, "json") == 0)
+    return "application/json";
+  if (strcasecmp(ext, "csv") == 0)
+    return "text/csv";
+  if (strcasecmp(ext, "txt") == 0)
+    return "text/plain";
+  if (strcasecmp(ext, "png") == 0)
+    return "image/png";
+  if (strcasecmp(ext, "jpg") == 0 || strcasecmp(ext, "jpeg") == 0)
+    return "image/jpeg";
+  if (strcasecmp(ext, "gif") == 0)
+    return "image/gif";
+  if (strcasecmp(ext, "ico") == 0)
+    return "image/x-icon";
+  if (strcasecmp(ext, "svg") == 0)
+    return "image/svg+xml";
+
+  return "text/plain"; // default fallback
+}
+
 static void show_file(WiFiClient client, const char *name)
 {
      // HTTP headers always start with a response code (e.g. HTTP/1.1 200 OK)
@@ -1253,7 +1286,9 @@ static void show_file(WiFiClient client, const char *name)
       } else {
         // Normal file
         client.println("HTTP/1.1 200 OK");
-        client.println("Content-type:text/plain");
+        const char *ctype = getContentType(name);
+        client.print("Content-Type: ");
+        client.println(ctype);
         client.println("Connection: close");
         client.println();
         while (file.available())
