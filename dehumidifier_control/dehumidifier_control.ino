@@ -172,6 +172,61 @@ static void printConfig() {
   }
 }
 
+
+static bool i2cBusRecover(uint32_t clockPulseDelayUs = 5) {
+  // Shut down I2C peripheral first
+  Wire.end();
+
+  // Release lines
+  pinMode(SDA, INPUT_PULLUP);
+  pinMode(SCL, INPUT_PULLUP);
+  delayMicroseconds(clockPulseDelayUs);
+
+  // If SCL is stuck low, we can't clock anything — bail out
+  if (digitalRead(SCL) == LOW) {
+    // Some device is holding SCL low (clock stretching gone wrong or hard fault)
+    return false;
+  }
+
+  // If SDA is stuck low, try to free it by clocking SCL
+  if (digitalRead(SDA) == LOW) {
+    // Pulse SCL up to 9 times to let a slave shift out remaining bits
+    for (int i = 0; i < 9; i++) {
+      // Drive SCL low
+      pinMode(SCL, OUTPUT);
+      digitalWrite(SCL, LOW);
+      delayMicroseconds(clockPulseDelayUs);
+
+      // Release SCL high
+      pinMode(SCL, INPUT_PULLUP);
+      delayMicroseconds(clockPulseDelayUs);
+
+      // If SDA released, stop pulsing early
+      if (digitalRead(SDA) == HIGH) break;
+    }
+  }
+
+  // Generate a STOP condition: SDA low -> SCL high -> SDA high
+  // (Only if we can control SDA)
+  pinMode(SDA, OUTPUT);
+  digitalWrite(SDA, LOW);
+  delayMicroseconds(clockPulseDelayUs);
+
+  pinMode(SCL, INPUT_PULLUP);  // ensure SCL high
+  delayMicroseconds(clockPulseDelayUs);
+
+  pinMode(SDA, INPUT_PULLUP);  // release SDA high (STOP)
+  delayMicroseconds(clockPulseDelayUs);
+
+  // Re-init Wire
+  Wire.begin();
+  Wire.setClock(50000);
+  Wire.setWireTimeout(5000);
+
+  // Confirm bus idle (both high)
+  return (digitalRead(SCL) == HIGH) && (digitalRead(SDA) == HIGH);
+}
+
 int timeZoneOffsetHours = 1;
 
 static void setTimeRTC() {
@@ -1406,9 +1461,10 @@ void loop() {
       }
 
       // Reset I2C to try to recover
-      Wire.end();
-      delay(100); // wait 100 ms
-      Wire.begin();
+      bool ok = i2cBusRecover();
+      if (!ok) {
+        Serial.println("I2C recovery failed (SDA/SCL stuck).");
+      }
 
       measurements_valid = false;
     } else {
