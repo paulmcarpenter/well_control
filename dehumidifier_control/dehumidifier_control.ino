@@ -1168,11 +1168,11 @@ void loop() {
     }
   }
 
-  bool update_state = 0;
+  bool do_update_state = 0;
   long delta = millis() - next_update_state;
   if (delta >= 0) {
       if (force_fan == 0 && force_dehumidifier == 0) {
-        update_state = 1;
+        do_update_state = 1;
       } else {
         next_update_state = millis() + 1000; // check again in one second
       }
@@ -1186,7 +1186,7 @@ void loop() {
     next_update_log = millis() + interval;
   } 
 
-  if (do_update_log || counter_disp == 0 || update_state) {
+  if (do_update_log || counter_disp == 0 || do_update_state) {
     // Get humidity and temperature
     temp = NAN;
     int delayTime = 10;
@@ -1211,7 +1211,7 @@ void loop() {
     }
   }
 
-  if (update_state) {
+  if (do_update_state) {
       float interior_dew = calc_dew_point(temp, humidity);
       float exterior_dew = calc_dew_point(temp_ext, humidity_ext);
 
