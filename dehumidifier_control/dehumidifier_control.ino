@@ -103,7 +103,7 @@ ConfigLabel configLabels[NUM_CONFIG_LABELS] = {
   { "Humidity target with dehumidifier", "humidityTargetDehumidifierOn", "humidity_target_dehumidifier_on", &cfg.humidityTargetDehumidifierOn, 0, 100 },
   { "Humidity target to turn on dehumidifier", "humidityTargetDehumidifierOff", "humidity_target_dehumidifier_off", &cfg.humidityTargetDehumidifierOff, 0, 100 },
   { "Min time on (seconds)", "minTimeOn", "min_time_on", &cfg.minTimeOn, 1, 10000 },
-  { "Min time off (seconds", "minTimeOff", "min_time_off", &cfg.minTimeOff, 1, 10000 },
+  { "Min time off (seconds)", "minTimeOff", "min_time_off", &cfg.minTimeOff, 1, 10000 },
   { "Turn WiFi off after (minutes)", "wifiTurnOff", "wifi_turn_off", &cfg.wifiTurnOff, 0, 10000 },
   { "Interval to log to SD (minutes)", "loggingInterval", "logging_interval", &cfg.loggingInterval, 1, 60 },
   { "RTC scale adjustment (ppm)", "rtcScalePPM", "rtcscale_ppm", &cfg.rtcScalePPM, -1000000, 1000000 },
