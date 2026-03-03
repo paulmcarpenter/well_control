@@ -125,7 +125,8 @@ static constexpr int EEPROM_CONFIG_ADDR = 0;
 int target_humidity_fan = 0; // Run fan if possible to get humidity of 50%
 int target_humidity_dehumidifier = 0; // Run dehumidifier to get this humidity
 
-int nanCount = 0;
+int nanCount = 0; // Total number of NaNs since last write_to_sd
+uint32_t timeOfFirstNaN = 0;
 
 void setDefaultConfig() {
   cfg.magic = CFG_MAGIC;
@@ -628,6 +629,7 @@ void draw_chart(int y_min, int y_max)
   }
 }
 
+bool measurements_valid = false;
 float temp = 0;
 float humidity = 0;
 float temp_ext = 11.3;
@@ -1374,58 +1376,74 @@ void loop() {
 
   if (do_update_chart || counter_disp == 0 || do_update_state) {
     // Get humidity and temperature
-    temp = NAN;
-    int delayTime = 10;
-    int retries = 0;
-    while (isnan(temp) && retries < 10) {
-      temp = sht31interior.readTemperature();  // °C
-      humidity = sht31interior.readHumidity();  // %RH
-      temp_ext = sht31exterior.readTemperature();  // °C
-      humidity_ext = sht31exterior.readHumidity();  // %RH
-      if (isnan(temp)) {
-        nanCount ++;
-        Serial.print("temp isNan delay = ");
+    temp = sht31interior.readTemperature();  // °C
+    humidity = sht31interior.readHumidity();  // %RH
+    temp_ext = sht31exterior.readTemperature();  // °C
+    humidity_ext = sht31exterior.readHumidity();  // %RH
 
-        Serial.print(delayTime);
-        Serial.println(" ms");
-        Wire.end();
-        delay(delayTime);
-        delayTime += 10;
-        Wire.begin();
-        retries ++;
+    if (isnan(temp) || isnan(humidity) || isnan(temp_ext) || isnan(humidity_ext)) {
+
+      nanCount ++;
+      if (measurements_valid) {
+        // Previously valid: capture time of the first NaN
+        timeOfFirstNaN = millis();
+      }
+
+      // Reset I2C to try to recover
+      Wire.end();
+      delay(100); // wait 100 ms
+      Wire.begin();
+
+      measurements_valid = false;
+    } else {
+      // Normal: we have measurements
+      measurements_valid = true;
+      timeOfFirstNaN = 0;
+    }
+  }
+
+  // Update the state
+  if (do_update_state) {
+    if (measurements_valid) {
+      change_screen_state |= update_state();
+    } else if ((millis() - timeOfFirstNaN) > 1000 * 60) {
+      // One minute of consecutive NaNs => turn off both fan and dehumidifier
+      on_fan = false;
+      on_dehumidifier = false;
+      next_update_state = millis() + 1000 * 60;
+      change_screen_state = true;
+    }
+  }
+
+  // Write to SD and update chart: delay up to 1 second of consecutive NaNs
+  if (measurements_valid || (millis() - timeOfFirstNaN) > 1000 * 1 ) {
+
+    // Write to SD
+    if (setRTC) {
+      // Need time set up via NTP
+      long delta = millis() - next_write_to_sd;
+      if (delta >= 0 || on_fan != last_on_fan || on_dehumidifier != last_on_dehumidifier) {
+        last_on_fan = on_fan;
+        last_on_dehumidifier = on_dehumidifier;
+        write_to_sd();
+        next_write_to_sd = millis() + cfg.loggingInterval * 60 * 1000;
       }
     }
-  }
 
-  if (do_update_state) {
-    change_screen_state |= update_state();
-  }
-
-  if (setRTC) {
-    // Need time set up via NTP
-    long delta = millis() - next_write_to_sd;
-    if (delta >= 0 || on_fan != last_on_fan || on_dehumidifier != last_on_dehumidifier) {
-      last_on_fan = on_fan;
-      last_on_dehumidifier = on_dehumidifier;
-      write_to_sd();
-      next_write_to_sd = millis() + cfg.loggingInterval * 60 * 1000;
+    // Update the on-display chart
+    if (do_update_chart) {
+      update_chart(temp, humidity);
+      change_screen_state = 1;
     }
-  }
-
-  if (do_update_chart) {
-    update_chart(temp, humidity);
-    change_screen_state = 1;
   }
 
   change_screen_state |= handle_buttons();
 
-
-  
   // Control relay
   digitalWrite(FAN_PIN, on_fan ? LOW : HIGH);
   digitalWrite(DEHUMIDIFIER_PIN, on_dehumidifier ? LOW : HIGH);
 
-  // Get humidity and update display
+  // Update display
   if (counter_disp == 0 || change_screen_state) {
 
      float lux = lightMeter.readLightLevel();
