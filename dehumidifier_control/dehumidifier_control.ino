@@ -1123,6 +1123,7 @@ static void handle_web_server()
   }
 
   // close the connection:
+  client.println("Connection: close");
   client.stop();
   Serial.println("client disconnected");
 }
