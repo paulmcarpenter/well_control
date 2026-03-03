@@ -1328,7 +1328,9 @@ static inline void wifi_connect_or_disconnect()
     if (delta > 0) {
       Serial.println("Turn off the wifi");
       wifi_status = WL_IDLE_STATUS;
-      server.end();
+      if (server_running) {
+        server.end();
+      }
       WiFi.end();
       wifi_enabled = 0;
       server_running = false;
@@ -1387,6 +1389,23 @@ void loop() {
       if (measurements_valid) {
         // Previously valid: capture time of the first NaN
         timeOfFirstNaN = millis();
+      } else {
+        if ((millis() - timeOfFirstNaN) > 1000 * 60 * 10) {
+          // Ten minutes of NaN => reboot board
+          delay(1000);
+
+          // Can only reset the Renesas SoC, not the WiFi module
+          // Turn off the WiFi for safety
+          if (wifi_enabled) {
+            if (server_running) {
+               server.end();
+            }
+            WiFi.end();
+            delay(1000);
+          }
+          NVIC_SystemReset();
+          while (true) {};
+        }
       }
 
       // Reset I2C to try to recover
