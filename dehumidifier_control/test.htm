@@ -1,0 +1,100 @@
+<!doctype html><html><head>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<style>
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial;
+background:#0b1020;color:#e8ecff;}
+.wrap{max-width:900px;margin:0 auto;padding:16px;}
+.top{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;}
+.title{font-size:20px;font-weight:700;letter-spacing:.2px;}
+.time{opacity:.8;font-size:14px;}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px;}
+@media (max-width:720px){.grid{grid-template-columns:1fr;}}
+.card{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);
+border-radius:14px;padding:14px;box-shadow:0 8px 26px rgba(0,0,0,.25);}
+.k{opacity:.75;font-size:12px;letter-spacing:.2px;text-transform:uppercase;}
+.v{font-size:34px;font-weight:800;margin-top:6px;line-height:1.05;}
+.sub{margin-top:8px;opacity:.85;font-size:14px;}
+.pill{display:inline-block;padding:6px 10px;border-radius:999px;font-size:13px;font-weight:700;
+background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;}
+a{color:#b7c6ff;text-decoration:none;} a:hover{text-decoration:underline;}
+.btn{display:inline-block;padding:10px 12px;border-radius:12px;
+background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);}
+.muted{opacity:.75}
+.on{background:#1f9d55;border-color:#38d47a;color:white;box-shadow:0 0 10px rgba(56,212,122,.6);}
+.off{background:#3a3f55;border-color:#4a4f66;color:#cbd5ff;}
+</style></head><body>
+<div class='wrap'>
+<div class='top'><div class='title'>Dehumidifier Control</div>
+<div class='time' id='time'>—</div></div>
+
+<div class='grid'>
+
+<div class='card'>
+<div class='k'>Indoor</div>
+<div class='v' id='in_v'>—</div>
+<div class='sub' id='in_dew'>—</div>
+</div>
+
+<div class='card'>
+<div class='k'>Outdoor</div>
+<div class='v' id='out_v'>—</div>
+<div class='sub' id='out_dew'>—</div>
+</div>
+
+</div>
+
+<div class='row'>
+<span class='pill' id='fan'>Fan: —</span>
+<span class='pill' id='dehum'>Dehumidifier: —</span>
+<span class='pill' id='nan'>NaNs: —</span>
+<span class='pill' id='dewdelta'>Dew Δ: —</span>
+<span class='pill muted' id='net'>Update: —</span>
+</div>
+
+<div class='row' style='margin-top:14px'>
+<a class='btn' href='/config.html'>Config</a>
+</div>
+
+<div class='card' style='margin-top:14px'>
+<div class='k'>Files</div>
+Test!
+</div>
+
+<script>
+    const $=id=>document.getElementById(id);
+    function set(id,t){const e=$(id); if(e) e.textContent=t;}
+    function setState(id, label, isOn){
+    const el = $(id);
+    if(!el) return;
+    el.textContent = label + ': ' + (isOn ? 'ON' : 'OFF');
+    el.classList.remove('on','off');
+    el.classList.add(isOn ? 'on' : 'off');
+    }
+    let okCount=0;
+    async function tick(){
+      const t0=Date.now();
+      try{
+        const r=await fetch('/status.json?ts='+t0,{cache:'no-store'});
+        if(!r.ok) throw new Error(r.status);
+        const j=await r.json();
+        set('time', j.time);
+        set('in_v',  j.in.t.toFixed(1)+'°C\u00A0'+Math.round(j.in.h)+'%');
+        set('in_dew','Dew point '+j.in.dew.toFixed(1)+'°C');
+        set('out_v', j.out.t.toFixed(1)+'°C\u00A0'+Math.round(j.out.h)+'%');
+        set('out_dew','Dew point '+j.out.dew.toFixed(1)+'°C');
+        setState('fan', 'Fan', j.fan);
+        setState('dehum', 'Dehumidifier', j.dehum);
+        set('fan','Fan: '+(j.fan?'ON':'OFF'));
+        set('dehum','Dehumidifier: '+(j.dehum?'ON':'OFF'));
+        set('nan','NaNs: '+j.nanCount);
+        set('dewdelta','Dew Δ: '+j.dewDelta.toFixed(1)+'°C');
+        okCount++;
+        set('net','Update: '+(Date.now()-t0)+' ms');
+      }catch(e){
+        set('net','Update: error');
+      }
+    }
+    tick();
+    setInterval(tick, 2000);
+</script>

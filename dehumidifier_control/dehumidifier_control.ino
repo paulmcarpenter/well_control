@@ -1159,15 +1159,19 @@ static void handle_upload(WiFiClient &client, const String &path, const String &
   if (name.length() == 0) name = "/index.html";
 
   // Safety: only allow writing under root and forbid directory traversal
-  if (name[0] != '/' || name.indexOf("..") >= 0) {
+  /*if (name[0] != '/' || name.indexOf("..") >= 0) {
     send_500(client, "Bad name");
     return;
-  }
+  }*/
 
   // Write body to SD
   if (SD.exists(name.c_str())) {
     SD.remove(name.c_str());
   }   
+
+  Serial.print("Upload ");
+  Serial.println(name.c_str());
+
   File f = SD.open(name.c_str(), FILE_WRITE);
   if (!f) { send_500(client, "SD open for write failed"); return; }
 
