@@ -128,7 +128,7 @@ int target_humidity_dehumidifier = 0; // Run dehumidifier to get this humidity
 int nanCount = 0; // Total number of NaNs since last write_to_sd
 uint32_t timeOfFirstNaN = 0;
 
-void setDefaultConfig() {
+static inline void setDefaultConfig() {
   cfg.magic = CFG_MAGIC;
   cfg.version = CFG_VERSION;
   cfg.lightThresholdOn = 12;
@@ -146,7 +146,7 @@ void setDefaultConfig() {
   cfg.fanAssistDewPointDeltaX10 = 5;
 }
 
-void loadConfig() {
+static inline void loadConfig() {
   EEPROM.get(EEPROM_CONFIG_ADDR, cfg);
   if (cfg.magic != CFG_MAGIC || cfg.version != CFG_VERSION) {
     setDefaultConfig();
@@ -155,12 +155,12 @@ void loadConfig() {
   }
 }
 
-void saveConfig() {
+static void saveConfig() {
   // EEPROM.put() only writes bytes that changed (like update), reducing wear.
   EEPROM.put(EEPROM_CONFIG_ADDR, cfg);
 }
 
-void printConfig() {
+static void printConfig() {
   Serial.print("magic: ");
   Serial.println(cfg.magic);
   Serial.print("version: ");
@@ -174,7 +174,7 @@ void printConfig() {
 
 int timeZoneOffsetHours = 1;
 
-void setTimeRTC() {
+static void setTimeRTC() {
   RTC.begin();
   Serial.println("\nStarting connection to NTP server...");
   timeClient.begin();
@@ -197,7 +197,7 @@ void setTimeRTC() {
   Serial.println(currentTime);
 }
 
-void updateTimeRTC() {
+static void updateTimeRTC() {
   Serial.println("\nStarting connection to NTP server...");
   timeClient.update();
 
@@ -215,7 +215,7 @@ void updateTimeRTC() {
   saveConfig();
 }
 
-void error(const char *msgStr) {
+static void error(const char *msgStr) {
     Serial.println(msgStr);
 
     u8g2.setFont(u8g2_font_5x7_tf);
@@ -351,7 +351,7 @@ void setup() {
 }
 
 #ifdef WIFI
-void printWifiStatus() {
+static void printWifiStatus() {
   // print the SSID of the network you're attached to:
   Serial.print("SSID: ");
   Serial.println(WiFi.SSID());
@@ -544,7 +544,7 @@ float humidity_chart[CHART_LEN] = {
 };
 
 int chart_pos = 0;
-void update_chart(float temp, float humidity)
+static inline void update_chart(float temp, float humidity)
 {
   temp_chart[chart_pos] = temp;
   humidity_chart[chart_pos] = humidity;
@@ -552,7 +552,7 @@ void update_chart(float temp, float humidity)
 }
 
 
-void draw_data(int y_min, int y_max, const float *data, int x_skip, int *min_v, int *max_v)
+static void draw_data(int y_min, int y_max, const float *data, int x_skip, int *min_v, int *max_v)
 {
  // get min and max temp
   float min_y = 100;
@@ -599,7 +599,7 @@ void draw_data(int y_min, int y_max, const float *data, int x_skip, int *min_v, 
   }
 }
 
-void draw_chart(int y_min, int y_max)
+static void draw_chart(int y_min, int y_max)
 {
   // Temperature chart
   int min_temp, max_temp;
@@ -653,7 +653,7 @@ static RTCTime getCorrectedRTCTime()
   return RTCTime(corrected);
 }
 
-void write_to_sd()
+static void write_to_sd()
 {
     RTCTime currentTime = getCorrectedRTCTime();
 
@@ -699,7 +699,7 @@ void write_to_sd()
     Serial.println(buf);
 }
 
-void update_icons(int include_menu)
+static void update_icons(int include_menu)
 {
 #ifdef WIFI
     if (wifi_status == WL_CONNECTED) {
@@ -728,7 +728,7 @@ void update_icons(int include_menu)
     }
 }
 
-void wifi_loading_screen()
+static void wifi_loading_screen()
 {
    u8g2.clearBuffer(); 
    u8g2.setFont(u8g2_font_5x7_tf);
@@ -738,7 +738,7 @@ void wifi_loading_screen()
    u8g2.sendBuffer();
 }
 
-void update_main_screen()
+static void update_main_screen()
 {
     u8g2.clearBuffer();
     u8g2.setFont(u8g2_font_helvB14_tf);
@@ -758,13 +758,13 @@ void update_main_screen()
     u8g2.sendBuffer();
 }
 
-float calc_dew_point(float temp, float humidity)
+static float calc_dew_point(float temp, float humidity)
 {
     float u = log(humidity/100) + 17.625 * temp / (243.04 + temp);
     return (243.04 * u) / (17.624 - u);
 }
 
-void update_detail_screen()
+static void update_detail_screen()
 {
     u8g2.clearBuffer();
     u8g2.setFont(u8g2_font_5x7_tf);
@@ -811,7 +811,7 @@ const char *force_durations_str[NUM_FORCE_DURATIONS] = {
 int force_duration_idx = 0;
 int force_num = 0;
 
-void update_force_screen()
+static void update_force_screen()
 {
     u8g2.clearBuffer();
     u8g2.setFont(u8g2_font_5x7_tf);
@@ -838,7 +838,7 @@ void update_force_screen()
     u8g2.sendBuffer();
 }
 
-void html_directory(WiFiClient client, File root, const char *dirname)
+static void html_directory(WiFiClient client, File root, const char *dirname)
 {
     // Serial.print("html_directory: ");
     // Serial.println(dirname);
@@ -871,7 +871,7 @@ void html_directory(WiFiClient client, File root, const char *dirname)
     root.close();
 }
 
-void show_index_html(WiFiClient client)
+static void show_index_html(WiFiClient client)
 {
    // HTTP headers always start with a response code (e.g. HTTP/1.1 200 OK)
     // and a content-type so the client knows what's coming, then a blank line:
@@ -911,7 +911,7 @@ void show_index_html(WiFiClient client)
     client.println();
 }
 
-void show_config(WiFiClient client)
+static void show_config(WiFiClient client)
 {
     client.println("HTTP/1.1 200 OK");
     client.println("Content-type:text/html");
@@ -941,7 +941,7 @@ void show_config(WiFiClient client)
     client.println();
 }
 
-void show_file(WiFiClient client, const char *name)
+static void show_file(WiFiClient client, const char *name)
 {
      // HTTP headers always start with a response code (e.g. HTTP/1.1 200 OK)
     // and a content-type so the client knows what's coming, then a blank line:
@@ -985,8 +985,7 @@ void show_file(WiFiClient client, const char *name)
     client.println();
 }
 
-
-void parseConfig(String line)
+static void parseConfig(String line)
 {
     const char *p = line.c_str();
     while (*p != 0) {
@@ -1032,7 +1031,7 @@ void parseConfig(String line)
     printConfig();
 }
 
-void handle_web_server()
+static void handle_web_server()
 {
   #ifdef USE_MATRIX
  if (show_ip) {
@@ -1156,8 +1155,6 @@ static inline bool update_state()
       }
       return false; /* didn't update the screen */
 }
-
-
 
 int counter_disp = 0;
 int counter_wifi = 0;
