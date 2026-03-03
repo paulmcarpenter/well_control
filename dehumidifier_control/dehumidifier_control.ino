@@ -84,28 +84,31 @@ struct Config {
 };
 
 typedef struct  {
-  const char *desc;  // for printConfig
-  const char *label; // for HTML form
-  int *valptr;       // pointer to the variable
+  const char *longDesc; // for HTML form
+  const char *desc;     // for printConfig
+  const char *label;    // for HTML form
+  int *valptr;          // pointer to the variable
+  int minval;
+  int maxval;
 } ConfigLabel;
 
 Config cfg;
 
 #define NUM_CONFIG_LABELS 13
 ConfigLabel configLabels[NUM_CONFIG_LABELS] = {
-  { "lightThresholdOn", "light_threshold_on", &cfg.lightThresholdOn },
-  { "lightThresholdOff", "light_threshold_off", &cfg.lightThresholdOff },
-  { "humidityTargetFanOn", "humidity_target_fan_on", &cfg.humidityTargetFanOn },
-  { "humidityTargetFanOff", "humidity_target_fan_off", &cfg.humidityTargetFanOff },
-  { "humidityTargetDehumidifierOn", "humidity_target_dehumidifier_on", &cfg.humidityTargetDehumidifierOn },
-  { "humidityTargetDehumidifierOff", "humidity_target_dehumidifier_off", &cfg.humidityTargetDehumidifierOff },
-  { "minTimeOn", "min_time_on", &cfg.minTimeOn },
-  { "minTimeOff", "min_time_off", &cfg.minTimeOff },
-  { "wifiTurnOff", "wifi_turn_off", &cfg.wifiTurnOff },
-  { "loggingInterval", "logging_interval", &cfg.loggingInterval },
-  { "rtcScalePPM", "rtcscale_ppm", &cfg.rtcScalePPM },
-  { "fanOnlyDewPointDeltaX10", "fan_only_dew_point_delta_x10", &cfg.fanOnlyDewPointDeltaX10 },
-  { "fanAssistDewPointDeltaX10", "fan_assist_dew_point_delta_x10", &cfg.fanAssistDewPointDeltaX10 },
+  { "Light threshold to turn on", "lightThresholdOn", "light_threshold_on", &cfg.lightThresholdOn, 0, 16383 },
+  { "Light threshold to turn off", "lightThresholdOff", "light_threshold_off", &cfg.lightThresholdOff, 0, 16383 },
+  { "Humidity target with fan", "humidityTargetFanOn", "humidity_target_fan_on", &cfg.humidityTargetFanOn, 0, 100 },
+  { "Humidity to turn on fan",  "humidityTargetFanOff", "humidity_target_fan_off", &cfg.humidityTargetFanOff, 0, 100 },
+  { "Humidity target with dehumidifier", "humidityTargetDehumidifierOn", "humidity_target_dehumidifier_on", &cfg.humidityTargetDehumidifierOn, 0, 100 },
+  { "Humidity target to turn on dehumidifier", "humidityTargetDehumidifierOff", "humidity_target_dehumidifier_off", &cfg.humidityTargetDehumidifierOff, 0, 100 },
+  { "Min time on (seconds)", "minTimeOn", "min_time_on", &cfg.minTimeOn, 1, 10000 },
+  { "Min time off (seconds", "minTimeOff", "min_time_off", &cfg.minTimeOff, 1, 10000 },
+  { "Turn WiFi off after (minutes)", "wifiTurnOff", "wifi_turn_off", &cfg.wifiTurnOff, 0, 10000 },
+  { "Interval to log to SD (minutes)", "loggingInterval", "logging_interval", &cfg.loggingInterval, 1, 60 },
+  { "RTC scale adjustment (ppm)", "rtcScalePPM", "rtcscale_ppm", &cfg.rtcScalePPM, -1000000, 1000000 },
+  { "Run only the fan if difference in dew point greater than", "fanOnlyDewPointDeltaX10", "fan_only_dew_point_delta_x10", &cfg.fanOnlyDewPointDeltaX10, 0, 50 },
+  { "Run fan assist if difference in dew point greater than", "fanAssistDewPointDeltaX10", "fan_assist_dew_point_delta_x10", &cfg.fanAssistDewPointDeltaX10, 0, 50 },
 };
 
 uint32_t refRTC = 0;
@@ -929,32 +932,20 @@ void show_config(WiFiClient client)
     
     client.println("<html><body>");
     client.println("<form method='POST' action='/save'>");
-    client.println("<label>Light threshold on</label><br>");
-    client.println("<input name='light_threshold_on' type='number' min='0' max='16383' value='" + String(cfg.lightThresholdOn) + "'><br>");
-    client.println("<label>Light threshold off</label><br>");
-    client.println("<input name='light_threshold_off' type='number' min='0' max='16383' value='" + String(cfg.lightThresholdOff) + "'><br>");
-    client.println("<label>Humidify target fan on</label><br>");
-    client.println("<input name='humidity_target_fan_on' type='number' min='0' max='100' value='" + String(cfg.humidityTargetFanOn) + "'><br>");
-    client.println("<label>Humidity target fan off</label><br>");
-    client.println("<input name='humidity_target_fan_off' type='number' min='0' max='100' value='" + String(cfg.humidityTargetFanOff) + "'><br>");
-    client.println("<label>Humidify target dehumidifier on</label><br>");
-    client.println("<input name='humidity_target_dehumidifier_on' type='number' min='0' max='100' value='" + String(cfg.humidityTargetDehumidifierOn) + "'><br>");
-    client.println("<label>Humidity target dehumidifier off</label><br>");
-    client.println("<input name='humidity_target_dehumidifier_off' type='number' min='0' max='100' value='" + String(cfg.humidityTargetDehumidifierOff) + "'><br>");
-    client.println("<label>Min time on (seconds))</label><br>");
-    client.println("<input name='min_time_on' type='number' min='1' max='10000' value='" + String(cfg.minTimeOn) + "'><br>");
-    client.println("<label>Min time off (seconds))</label><br>");
-    client.println("<input name='min_time_off' type='number' min='1' max='10000' value='" + String(cfg.minTimeOff) + "'><br>");
-    client.println("<label>Turn WiFi off after (minutes): 0 to disable</label><br>");
-    client.println("<input name='wifi_turn_off' type='number' min='0' max='10000' value='" + String(cfg.wifiTurnOff) + "'><br>");
-    client.println("<label>Logging interval (minutes)</label><br>");
-    client.println("<input name='logging_interval' type='number' min='1' max='60' value='" + String(cfg.loggingInterval) + "'><br>");
-    client.println("<label>RTC scale adjustment (ppm)</label><br>");
-    client.println("<input name='rtcscale_ppm' type='number' min='-1000000' max='1000000' value='" + String(cfg.rtcScalePPM) + "'><br>");
-    client.println("<label>Run only the fan if difference in dew point greater than:</label><br>");
-    client.println("<input name='fan_only_dew_point_delta_x10' type='number' min='-1000000' max='1000000' value='" + String(cfg.fanOnlyDewPointDeltaX10) + "'><br>");
-    client.println("<label>Run fan assist if difference in dew point greater than:</label><br>");
-    client.println("<input name='fan_assist_dew_point_delta_x10' type='number' min='-1000000' max='1000000' value='" + String(cfg.fanAssistDewPointDeltaX10) + "'><br>");
+
+    for(int i=0; i<NUM_CONFIG_LABELS; i++) {
+      client.print("<label>");
+      client.print(configLabels[i].longDesc);
+      client.print("</label><br>\r\n<input name='");
+      client.print(configLabels[i].label);
+      client.print("' type='number' min='");
+      client.print(configLabels[i].minval);
+      client.print("' max='");
+      client.print(configLabels[i].maxval);
+      client.print("' value='");
+      client.print(*configLabels[i].valptr);
+      client.println("'><br>");
+    }
     client.println("<input type='submit' value='Submit'>");
     client.println("</form>");
     client.println("</body></html>");
