@@ -5,7 +5,6 @@
 #include "arduino_secrets.h"
 #include <Wire.h>
 #include <Adafruit_GFX.h>
-#include <Adafruit_SSD1306.h>   // display
 #include <Adafruit_SHT31.h>     // temperature and humidity
 #include <Adafruit_MCP23X17.h>  // I2C buttons
 #include <U8g2lib.h>
@@ -24,9 +23,8 @@ U8G2_SH1106_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0);
 
 char ssid[] = SECRET_SSID;        // your network SSID (name)
 char pass[] = SECRET_PASS;        // your network password (use for WPA, or use as key for WEP)
-int keyIndex = 0;                 // your network key index number (needed only for WEP)
+// int keyIndex = 0;                 // your network key index number (needed only for WEP)
 
-int led =  LED_BUILTIN;
 int wifi_enabled = 1;
 int wifi_status = WL_IDLE_STATUS;
 WiFiServer server(80);
@@ -51,8 +49,6 @@ MDNS mdns(udp);
 // I2C address (most common is 0x3C)
 #define OLED_ADDR 0x3C
 
-// Create display object
-Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, -1);
 Adafruit_MCP23X17 mcp;
 #define BUTTON0_PIN 0   // GPA0
 #define BUTTON1_PIN 1   // GPA1
