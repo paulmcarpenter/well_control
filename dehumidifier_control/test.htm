@@ -57,8 +57,11 @@ background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);}
 </div>
 
 <div class='card' style='margin-top:14px'>
-<div class='k'>Files</div>
-Test!
+<div class='top' style='align-items:center'>
+<div class='k'>Files</div>"
+<div class='time' id='cwd' style='opacity:.85'>/</div>
+</div>
+<div id='files'>Loading…</div>
 </div>
 
 <script>
@@ -97,4 +100,59 @@ Test!
     }
     tick();
     setInterval(tick, 2000);
+	const filesEl = () => document.getElementById('files');
+const cwdEl = () => document.getElementById('cwd');
+
+function esc(s){ return String(s).replace(/[&<>"']/g, c =>
+  ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])
+);}
+
+function joinPath(dir, name){
+  if(dir === "/") return "/" + name;
+  return dir.replace(/\/+$/,"") + "/" + name;
+}
+
+async function loadDir(dir){
+  const t0 = Date.now();
+  try{
+    const r = await fetch('/list.json?dir='+encodeURIComponent(dir)+'&ts='+t0, {cache:'no-store'});
+    if(!r.ok) throw new Error(r.status);
+    const j = await r.json();
+
+    if(cwdEl()) cwdEl().textContent = j.dir;
+
+    let html = "";
+
+    // Up link
+    if(j.dir !== "/"){
+      html += `<div style="margin:6px 0">
+        <a href="#" class="btn" style="padding:6px 10px" onclick="loadDir('${esc(j.parent)}');return false;">⬅ Up</a>
+      </div>`;
+    }
+
+    html += "<div style='display:grid;gap:8px;margin-top:10px'>";
+
+    for(const e of j.entries){
+      if(e.type === "dir"){
+        html += `<div class="pill off" style="cursor:pointer;display:flex;justify-content:space-between"
+                 onclick="loadDir('${esc(e.path)}')">
+                 <span>📁 ${esc(e.name)}</span><span class="muted">dir</span></div>`;
+      }else{
+        const size = (e.size ?? 0);
+        html += `<a class="pill off" style="display:flex;justify-content:space-between"
+                 href="${esc(e.path)}">
+                 <span>📄 ${esc(e.name)}</span><span class="muted">${size} B</span></a>`;
+      }
+    }
+
+    html += "</div>";
+
+    filesEl().innerHTML = html || "<div class='muted'>Empty</div>";
+  }catch(err){
+    filesEl().innerHTML = "<div class='muted'>Error loading directory</div>";
+  }
+}
+
+// load root on page load
+loadDir("/");
 </script>
