@@ -1178,7 +1178,12 @@ static void handle_web_server()
     // Serial.println("Done read body");
     parseConfig(body);
     next_turn_off_wifi = millis() + 1000 * 60 * cfg.wifiTurnOff;
-    show_index_html(client);
+
+    // Redirect to home
+    client.println("HTTP/1.1 303 See Other");
+    client.println("Location: /");
+    client.println("Connection: close");
+    client.println();
   }
 
   // close the connection:
