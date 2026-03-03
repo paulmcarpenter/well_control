@@ -1233,7 +1233,7 @@ void loop() {
         Serial.print("temp isNan delay = ");
 
         Serial.print(delayTime);
-        Serial.println(" secs");
+        Serial.println(" ms");
         Wire.end();
         delay(delayTime);
         delayTime += 10;
