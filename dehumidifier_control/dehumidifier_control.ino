@@ -229,16 +229,38 @@ static bool i2cBusRecover(uint32_t clockPulseDelayUs = 5) {
 
 int timeZoneOffsetHours = 1;
 
+static bool getNtpUnixTime(uint32_t &out)
+{
+  const uint32_t MIN_OK = 1577836800UL; // 2020-01-01
+  const uint32_t MAX_OK = 2082758400UL; // 2036-01-01
+
+  for (int i = 0; i < 5; i++) {
+    if (timeClient.update()) {
+      uint32_t t = timeClient.getEpochTime(); // UTC
+      if (t >= MIN_OK && t <= MAX_OK) {
+        out = t;
+        return true;
+      }
+    }
+    delay(250);
+  }
+  return false;
+}
+
 static void setTimeRTC() {
   RTC.begin();
   Serial.println("\nStarting connection to NTP server...");
   timeClient.begin();
-  timeClient.update();
+  uint32_t t;
+  bool ok = getNtpUnixTime(t);
+  if (!ok) {
+    return;
+  }
 
   // Get the current date and time from an NTP server and convert
   // it to UTC +1 by passing the time zone offset in hours.
   // You may change the time zone offset to your local one.
-  auto unixTime = timeClient.getEpochTime() + (timeZoneOffsetHours * 3600);
+  auto unixTime = t + (timeZoneOffsetHours * 3600);
   refRTC = unixTime;
   Serial.print("Unix time = ");
   Serial.println(unixTime);
@@ -254,12 +276,16 @@ static void setTimeRTC() {
 
 static void updateTimeRTC() {
   Serial.println("\nStarting connection to NTP server...");
-  timeClient.update();
+  uint32_t t;
+  bool ok = getNtpUnixTime(t);
+  if (!ok) {
+    return;
+  }
 
   // Get the current date and time from an NTP server and convert
   // it to UTC +1 by passing the time zone offset in hours.
   // You may change the time zone offset to your local one.
-  uint32_t newUnixTime = timeClient.getEpochTime() + (timeZoneOffsetHours * 3600);
+  uint32_t newUnixTime = t + (timeZoneOffsetHours * 3600);
 
   RTCTime currentTime;
   RTC.getTime(currentTime);
