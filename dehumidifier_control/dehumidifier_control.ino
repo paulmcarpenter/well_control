@@ -1149,14 +1149,15 @@ void handle_web_server()
   }
   if (setConfig) {
     // Serial.println("Read body");
-    while (client.connected() &&            // loop while the client's connected
-          client.available()) {  
-      char c = client.read();             // read a byte, then
-      // Serial.write(c);                    // print it out to the serial monitor
-      if (c == '\n') {                    // if the byte is a newline character
-        break;
-      } else if (c != '\r') {
-        currentLine += c;
+    String body = "";
+    unsigned long t0 = millis();
+    while (client.connected() && (millis() - t0) < 500) {
+      while (client.available()) {  
+        char c = client.read();             // read a byte, then
+        // Serial.write(c);                    // print it out to the serial monitor
+        if (c != '\r') {
+          body += c;
+        }
       }
     }
     // Serial.println("Done read body");
