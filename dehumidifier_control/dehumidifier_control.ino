@@ -922,9 +922,6 @@ void show_index_html(WiFiClient client)
     client.println();
 }
 
-  int minTimeOn;   // Seconds
-  int minTimeOff;   // Seconds
-
 void show_config(WiFiClient client)
 {
     client.println("HTTP/1.1 200 OK");
