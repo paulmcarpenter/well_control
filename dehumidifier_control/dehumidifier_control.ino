@@ -928,45 +928,82 @@ static void html_directory(WiFiClient client, File root, const char *dirname)
 
 static void show_index_html(WiFiClient client)
 {
-   // HTTP headers always start with a response code (e.g. HTTP/1.1 200 OK)
-    // and a content-type so the client knows what's coming, then a blank line:
-    client.println("HTTP/1.1 200 OK");
-    client.println("Content-type:text/html");
-    client.println("Cache-Control: no-cache");
-    client.println("Connection: close");
-    client.println();
+  client.println("HTTP/1.1 200 OK");
+  client.println("Content-type:text/html; charset=utf-8");
+  client.println("Cache-Control: no-cache");
+  client.println("Connection: close");
+  client.println();
 
-    // the content of the HTTP response follows the header:
-    client.println("<html><head>");
-    client.println("<meta http-equiv='refresh' content='5'>");  // refresh every 5 seconds
-    client.println("</head><body>");
-    char buf[128];
+  float dew_in  = calc_dew_point(temp, humidity);
+  float dew_out = calc_dew_point(temp_ext, humidity_ext);
 
-    RTCTime currentTime = getCorrectedRTCTime();
-    client.print("<p>");
-    client.print(String(currentTime));
-    client.println("</p>");
-    client.print("<p style=\"font-size:7vw;\">IN: ");
-    float dew = calc_dew_point(temp, humidity);
-    sprintf(buf, "%.1fC %.1f%% Dew %.1f", temp, humidity, dew);
-    client.print(buf);
-    client.print("</p><p style=\"font-size:7vw;\">OUT: ");
-    dew = calc_dew_point(temp_ext, humidity_ext);
-    sprintf(buf, "%.1fC %.1f%% Dew %.1f", temp_ext, humidity_ext, dew);
-    client.print(buf);
-     client.print("</p><p style=\"font-size:7vw;\">");
-    sprintf(buf, "Fan: %d Dehumidifier: %d nanCount: %d", on_fan, on_dehumidifier, nanCount);
-    client.print(buf);
-    client.println("</p>");   
+  client.println(
+    "<!doctype html><html><head>"
+    "<meta name='viewport' content='width=device-width, initial-scale=1'>"
+    "<meta http-equiv='refresh' content='5'>"
+    "<style>"
+    "body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial;"
+    "background:#0b1020;color:#e8ecff;}"
+    ".wrap{max-width:900px;margin:0 auto;padding:16px;}"
+    ".top{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;}"
+    ".title{font-size:20px;font-weight:700;letter-spacing:.2px;}"
+    ".time{opacity:.8;font-size:14px;}"
+    ".grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px;}"
+    "@media (max-width:720px){.grid{grid-template-columns:1fr;}}"
+    ".card{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);"
+    "border-radius:14px;padding:14px;box-shadow:0 8px 26px rgba(0,0,0,.25);}"
+    ".k{opacity:.75;font-size:12px;letter-spacing:.2px;text-transform:uppercase;}"
+    ".v{font-size:34px;font-weight:800;margin-top:6px;line-height:1.05;}"
+    ".sub{margin-top:8px;opacity:.85;font-size:14px;}"
+    ".pill{display:inline-block;padding:6px 10px;border-radius:999px;font-size:13px;font-weight:700;"
+    "background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);}"
+    ".row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;}"
+    "a{color:#b7c6ff;text-decoration:none;} a:hover{text-decoration:underline;}"
+    ".btn{display:inline-block;padding:10px 12px;border-radius:12px;"
+    "background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);}"
+    "</style></head><body>"
+  );
 
-    File root;
-    root = SD.open("/");
-    html_directory(client, root, "");
-   
-    client.print("</p><p><a href=\"config.html\">Config</a></p></body></html>");
+  RTCTime currentTime = getCorrectedRTCTime();
+  client.print("<div class='wrap'>");
+  client.print("<div class='top'><div class='title'>Dehumidifier Control</div><div class='time'>");
+  client.print(String(currentTime));
+  client.println("</div></div>");
 
-    // The HTTP response ends with another blank line:
-    client.println();
+  client.println("<div class='grid'>");
+
+  client.println("<div class='card'>");
+  client.println("<div class='k'>Indoor</div>");
+  client.print("<div class='v'>"); client.print(temp, 1); client.print("°C&nbsp;"); client.print(humidity, 0); client.println("%</div>");
+  client.print("<div class='sub'>Dew point "); client.print(dew_in, 1); client.println("°C</div>");
+  client.println("</div>");
+
+  client.println("<div class='card'>");
+  client.println("<div class='k'>Outdoor</div>");
+  client.print("<div class='v'>"); client.print(temp_ext, 1); client.print("°C&nbsp;"); client.print(humidity_ext, 0); client.println("%</div>");
+  client.print("<div class='sub'>Dew point "); client.print(dew_out, 1); client.println("°C</div>");
+  client.println("</div>");
+
+  client.println("</div>"); // grid
+
+  client.println("<div class='row'>");
+  client.print("<span class='pill'>Fan: "); client.print(on_fan ? "ON" : "OFF"); client.println("</span>");
+  client.print("<span class='pill'>Dehumidifier: "); client.print(on_dehumidifier ? "ON" : "OFF"); client.println("</span>");
+  client.print("<span class='pill'>NaNs: "); client.print(nanCount); client.println("</span>");
+  client.println("</div>");
+
+  client.println("<div class='row' style='margin-top:14px'>");
+  client.println("<a class='btn' href='/config.html'>Config</a>");
+  client.println("</div>");
+
+  client.println("<div class='card' style='margin-top:14px'>");
+  client.println("<div class='k'>Files</div>");
+
+  File root = SD.open("/");
+  html_directory(client, root, "");
+
+  client.println("</div></div></body></html>");
+  client.println();
 }
 
 static void show_config(WiFiClient client)
