@@ -192,7 +192,8 @@ void setTimeRTC() {
   // Retrieve the date and time from the RTC and print them
   RTCTime currentTime;
   RTC.getTime(currentTime); 
-  Serial.println("The RTC was just set to: " + String(currentTime));
+  Serial.print("The RTC was just set to: ");
+  Serial.println(currentTime);
 }
 
 void updateTimeRTC() {
