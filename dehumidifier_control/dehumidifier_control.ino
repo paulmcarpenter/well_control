@@ -35,7 +35,7 @@ Adafruit_SHT31 sht31exterior = Adafruit_SHT31();
 long next_write_to_sd = 0;
 long next_update_state = 0;
 long next_turn_off_wifi = 0;
-long next_update_log = 0;
+long next_update_chart = 0;
 long next_update_rtc_time = 0;
 bool setRTC = 0;
 
@@ -332,7 +332,7 @@ void setup() {
 
   next_write_to_sd = millis();
   next_update_state = millis();
-  next_update_log = millis();
+  next_update_chart = millis();
   next_update_rtc_time = 0; // need to set it first
 
     loadConfig();
@@ -519,10 +519,10 @@ int server_begun = 0;
 int last_on_fan = 0; // write to SD whenever values change
 int last_on_dehumidifier = 0;
 
-#define LOG_X_MIN 19
-#define LOG_LEN 72
+#define CHART_X_MIN 19
+#define CHART_LEN 72
 
-float temp_log[LOG_LEN] = {
+float temp_chart[CHART_LEN] = {
   -100,-100,-100,-100,-100,-100,-100,-100,-100,-100,-100,
   -100,-100,-100,-100,-100,-100,-100,-100,-100,-100,-100,
   -100,-100,-100,-100,-100,-100,-100,-100,-100,-100,-100,
@@ -532,7 +532,7 @@ float temp_log[LOG_LEN] = {
   -100,-100,-100,-100,-100,-100
 };
 
-float humidity_log[LOG_LEN] = {
+float humidity_chart[CHART_LEN] = {
   -100,-100,-100,-100,-100,-100,-100,-100,-100,-100,-100,
   -100,-100,-100,-100,-100,-100,-100,-100,-100,-100,-100,
   -100,-100,-100,-100,-100,-100,-100,-100,-100,-100,-100,
@@ -542,12 +542,12 @@ float humidity_log[LOG_LEN] = {
   -100,-100,-100,-100,-100,-100
 };
 
-int log_pos = 0;
-void update_log(float temp, float humidity)
+int chart_pos = 0;
+void update_chart(float temp, float humidity)
 {
-  temp_log[log_pos] = temp;
-  humidity_log[log_pos] = humidity;
-  log_pos = (1 + log_pos) % LOG_LEN;
+  temp_chart[chart_pos] = temp;
+  humidity_chart[chart_pos] = humidity;
+  chart_pos = (1 + chart_pos) % CHART_LEN;
 }
 
 
@@ -556,7 +556,7 @@ void draw_data(int y_min, int y_max, const float *data, int x_skip, int *min_v, 
  // get min and max temp
   float min_y = 100;
   float max_y = -100;
-  for(int x = 0; x<LOG_LEN; x ++)
+  for(int x = 0; x<CHART_LEN; x ++)
   {
       float y = data[x];
       if (y > -100) {
@@ -575,9 +575,9 @@ void draw_data(int y_min, int y_max, const float *data, int x_skip, int *min_v, 
     float scale = (y_max - y_min) * 1.0 / (max_y - min_y);
     int y_old = -100;
     int j = 0;
-    for(int i = 0; i<LOG_LEN; i ++) {
-      int x = LOG_X_MIN + i;
-      float u = data[(i+log_pos) % LOG_LEN];
+    for(int i = 0; i<CHART_LEN; i ++) {
+      int x = CHART_X_MIN + i;
+      float u = data[(i+chart_pos) % CHART_LEN];
       if (u > -100) {
         int y = y_max - (int)((u-min_y)*scale);
         if (y_old > -100) {
@@ -598,39 +598,32 @@ void draw_data(int y_min, int y_max, const float *data, int x_skip, int *min_v, 
   }
 }
 
-void draw_log(int y_min, int y_max)
+void draw_chart(int y_min, int y_max)
 {
-  // top and bottom lines
-  /*for(int x = 0; x<LOG_LEN; x ++)
-  {
-     u8g2.drawPixel(LOG_X_MIN + x, y_min);
-     u8g2.drawPixel(LOG_X_MIN + x, y_max);
-  }*/
-
-  // Temperature log
+  // Temperature chart
   int min_temp, max_temp;
-  draw_data(y_min, y_max, temp_log, 1, &min_temp, &max_temp);
+  draw_data(y_min, y_max, temp_chart, 1, &min_temp, &max_temp);
  
   char buf[10];
   u8g2.setFont(u8g2_font_5x7_tf);
   sprintf(buf, "%dC", max_temp);
-  u8g2.drawStr(LOG_X_MIN - 16,y_min+3, buf);
+  u8g2.drawStr(CHART_X_MIN - 16,y_min+3, buf);
   sprintf(buf, "%dC", min_temp);
-  u8g2.drawStr(LOG_X_MIN - 16,y_max+3, buf);
-  for(int x = LOG_X_MIN-14; x < LOG_X_MIN - 4; x++) {
+  u8g2.drawStr(CHART_X_MIN - 16,y_max+3, buf);
+  for(int x = CHART_X_MIN-14; x < CHART_X_MIN - 4; x++) {
     u8g2.drawPixel(x, (y_min + y_max) / 2);
   }
 
-  // Humidity log
+  // Humidity chart
   int min_humidity, max_humidity;
-  draw_data(y_min, y_max, humidity_log, 3, &min_humidity, &max_humidity);
+  draw_data(y_min, y_max, humidity_chart, 3, &min_humidity, &max_humidity);
  
   u8g2.setFont(u8g2_font_5x7_tf);
   sprintf(buf, "%d%%", max_humidity);
-  u8g2.drawStr(LOG_X_MIN + LOG_LEN+1, y_min+3, buf);
+  u8g2.drawStr(CHART_X_MIN + CHART_LEN+1, y_min+3, buf);
   sprintf(buf, "%d%%", min_humidity);
-  u8g2.drawStr(LOG_X_MIN + LOG_LEN+1, y_max+3, buf);
-  for(int x = LOG_X_MIN+LOG_LEN + 4; x < LOG_X_MIN+LOG_LEN + 13; x += 2) {
+  u8g2.drawStr(CHART_X_MIN + CHART_LEN+1, y_max+3, buf);
+  for(int x = CHART_X_MIN+CHART_LEN + 4; x < CHART_X_MIN+CHART_LEN + 13; x += 2) {
     u8g2.drawPixel(x, (y_min + y_max) / 2);
   }
 }
@@ -763,7 +756,7 @@ void update_main_screen()
     sprintf(buf, "Out: %d.%dC %d%%", t/10, t%10, (int)humidity_ext);
     u8g2.drawStr(12,63,buf);
 
-    draw_log(30, 47);
+    draw_chart(30, 47);
     // u8g2.drawFrame(0,16,128,48);
     update_icons(1 /* include_menu*/);
     u8g2.sendBuffer();
@@ -1208,15 +1201,15 @@ void loop() {
       }
   }
 
-  bool do_update_log = 0;
-  delta = millis() - next_update_log;
+  bool do_update_chart = 0;
+  delta = millis() - next_update_chart;
   if (delta >= 0) {
-    do_update_log = 1;
-    int interval = 24 * 60 * 60 * 1000 / LOG_LEN;
-    next_update_log = millis() + interval;
+    do_update_chart = 1;
+    int interval = 24 * 60 * 60 * 1000 / CHART_LEN;
+    next_update_chart = millis() + interval;
   } 
 
-  if (do_update_log || counter_disp == 0 || do_update_state) {
+  if (do_update_chart || counter_disp == 0 || do_update_state) {
     // Get humidity and temperature
     temp = NAN;
     int delayTime = 10;
@@ -1256,8 +1249,8 @@ void loop() {
     }
   }
 
-  if (do_update_log) {
-    update_log(temp, humidity);
+  if (do_update_chart) {
+    update_chart(temp, humidity);
     change_screen_state = 1;
   }
 
