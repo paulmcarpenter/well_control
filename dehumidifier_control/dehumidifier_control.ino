@@ -983,13 +983,9 @@ static void show_index_html(WiFiClient client)
   client.println("Connection: close");
   client.println();
 
-  float dew_in  = calc_dew_point(temp, humidity);
-  float dew_out = calc_dew_point(temp_ext, humidity_ext);
-
   client.println(
     "<!doctype html><html><head>"
     "<meta name='viewport' content='width=device-width, initial-scale=1'>"
-    "<meta http-equiv='refresh' content='5'>"
     "<style>"
     "body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial;"
     "background:#0b1020;color:#e8ecff;}"
@@ -1010,48 +1006,82 @@ static void show_index_html(WiFiClient client)
     "a{color:#b7c6ff;text-decoration:none;} a:hover{text-decoration:underline;}"
     ".btn{display:inline-block;padding:10px 12px;border-radius:12px;"
     "background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);}"
+    ".muted{opacity:.75}"
     "</style></head><body>"
   );
 
-  RTCTime currentTime = getCorrectedRTCTime();
   client.print("<div class='wrap'>");
-  client.print("<div class='top'><div class='title'>Dehumidifier Control</div><div class='time'>");
-  client.print(String(currentTime));
-  client.println("</div></div>");
+  client.print("<div class='top'><div class='title'>Dehumidifier Control</div>"
+               "<div class='time' id='time'>—</div></div>");
 
   client.println("<div class='grid'>");
 
   client.println("<div class='card'>");
   client.println("<div class='k'>Indoor</div>");
-  client.print("<div class='v'>"); client.print(temp, 1); client.print("°C&nbsp;"); client.print(humidity, 0); client.println("%</div>");
-  client.print("<div class='sub'>Dew point "); client.print(dew_in, 1); client.println("°C</div>");
+  client.println("<div class='v' id='in_v'>—</div>");
+  client.println("<div class='sub' id='in_dew'>—</div>");
   client.println("</div>");
 
   client.println("<div class='card'>");
   client.println("<div class='k'>Outdoor</div>");
-  client.print("<div class='v'>"); client.print(temp_ext, 1); client.print("°C&nbsp;"); client.print(humidity_ext, 0); client.println("%</div>");
-  client.print("<div class='sub'>Dew point "); client.print(dew_out, 1); client.println("°C</div>");
+  client.println("<div class='v' id='out_v'>—</div>");
+  client.println("<div class='sub' id='out_dew'>—</div>");
   client.println("</div>");
 
   client.println("</div>"); // grid
 
   client.println("<div class='row'>");
-  client.print("<span class='pill'>Fan: "); client.print(on_fan ? "ON" : "OFF"); client.println("</span>");
-  client.print("<span class='pill'>Dehumidifier: "); client.print(on_dehumidifier ? "ON" : "OFF"); client.println("</span>");
-  client.print("<span class='pill'>NaNs: "); client.print(nanCount); client.println("</span>");
+  client.println("<span class='pill' id='fan'>Fan: —</span>");
+  client.println("<span class='pill' id='dehum'>Dehumidifier: —</span>");
+  client.println("<span class='pill' id='nan'>NaNs: —</span>");
+  client.println("<span class='pill' id='dewdelta'>Dew Δ: —</span>");
+  client.println("<span class='pill muted' id='net'>Update: —</span>");
   client.println("</div>");
 
   client.println("<div class='row' style='margin-top:14px'>");
   client.println("<a class='btn' href='/config.html'>Config</a>");
   client.println("</div>");
 
+  // OPTIONAL: either remove this entirely, or load it once and keep it static.
   client.println("<div class='card' style='margin-top:14px'>");
   client.println("<div class='k'>Files</div>");
-
   File root = SD.open("/");
   html_directory(client, root, "");
+  client.println("</div>");
 
-  client.println("</div></div></body></html>");
+  // JS updater
+  client.println(
+    "<script>"
+    "const $=id=>document.getElementById(id);"
+    "function set(id,t){const e=$(id); if(e) e.textContent=t;}"
+    "let okCount=0;"
+    "async function tick(){"
+      "const t0=Date.now();"
+      "try{"
+        "const r=await fetch('/status.json?ts='+t0,{cache:'no-store'});"
+        "if(!r.ok) throw new Error(r.status);"
+        "const j=await r.json();"
+        "set('time', j.time);"
+        "set('in_v',  j.in.t.toFixed(1)+'°C\\u00A0'+Math.round(j.in.h)+'%');"
+        "set('in_dew','Dew point '+j.in.dew.toFixed(1)+'°C');"
+        "set('out_v', j.out.t.toFixed(1)+'°C\\u00A0'+Math.round(j.out.h)+'%');"
+        "set('out_dew','Dew point '+j.out.dew.toFixed(1)+'°C');"
+        "set('fan','Fan: '+(j.fan?'ON':'OFF'));"
+        "set('dehum','Dehumidifier: '+(j.dehum?'ON':'OFF'));"
+        "set('nan','NaNs: '+j.nanCount);"
+        "set('dewdelta','Dew Δ: '+j.dewDelta.toFixed(1)+'°C');"
+        "okCount++;"
+        "set('net','Update: '+(Date.now()-t0)+' ms');"
+      "}catch(e){"
+        "set('net','Update: error');"
+      "}"
+    "}"
+    "tick();"
+    "setInterval(tick, 2000);"
+    "</script>"
+  );
+
+  client.println("</div></body></html>");
   client.println();
 }
 
@@ -1229,7 +1259,8 @@ static void handle_web_server()
               if (filename[0] == 0) {
                 Serial.println("Show index.html");
                 show_index_html(client);
-              } else if (strcmp(filename, "status.json") == 0) {
+              } else if (strlen(filename) >= 11
+                        && memcmp(filename, "status.json", 11) == 0) {
                 show_status_json(client);
               } else if (strcmp(filename, "config.html") == 0) {
                 Serial.println("Show config");
