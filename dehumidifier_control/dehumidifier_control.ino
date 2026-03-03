@@ -17,6 +17,8 @@
 #include "matrix_display.h"
 #include "dst.h"
 
+#define ALLOW_DELETE_VIA_WEB
+
 BH1750 lightMeter;
 
 U8G2_SH1106_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0);
@@ -1208,6 +1210,107 @@ static void handle_upload(WiFiClient &client, const String &path, const String &
   client.println("\"}");
 }
 
+static bool deleteRecursive(const char* path) {
+  File f = SD.open(path);
+  if (!f) return false;
+
+  if (!f.isDirectory()) {
+    f.close();
+    return SD.remove(path);
+  }
+
+  // Directory: delete children first
+  while (true) {
+    File entry = f.openNextFile();
+    if (!entry) break;
+
+    char child[256];
+    // Build "path/entryname"
+    snprintf(child, sizeof(child), "%s/%s", path, entry.name());
+
+    bool isDir = entry.isDirectory();
+    entry.close();
+
+    bool ok = isDir ? deleteRecursive(child) : SD.remove(child);
+    if (!ok) {
+      f.close();
+      return false;
+    }
+  }
+  f.close();
+
+  // Remove the now-empty directory itself
+  return SD.rmdir(path);
+
+  // If SD.rmdir() doesn't exist in your core, see section (3) below (SdFat).
+  return false;
+}
+
+static String urlDecode(const String& s) {
+  String out;
+  out.reserve(s.length());
+  for (int i = 0; i < (int)s.length(); i++) {
+    char c = s[i];
+    if (c == '+') out += ' ';
+    else if (c == '%' && i + 2 < (int)s.length()) {
+      char h1 = s[i+1], h2 = s[i+2];
+      auto hex = [](char x)->int {
+        if (x>='0'&&x<='9') return x-'0';
+        if (x>='a'&&x<='f') return x-'a'+10;
+        if (x>='A'&&x<='F') return x-'A'+10;
+        return -1;
+      };
+      int a = hex(h1), b = hex(h2);
+      if (a >= 0 && b >= 0) { out += char((a<<4) | b); i += 2; }
+      else out += c;
+    } else out += c;
+  }
+  return out;
+}
+
+static bool pathSafe(const String& p) {
+  // keep it simple: must be absolute and no ".."
+  if (p.length() == 0) return false;
+  if (p[0] != '/') return false;
+  if (p.indexOf("..") != -1) return false;
+  return true;
+}
+
+static void httpText(WiFiClient& client, int code, const char* msg) {
+  client.print("HTTP/1.1 ");
+  client.print(code);
+  client.println(code==200 ? " OK" : (code==400 ? " Bad Request" : " Error"));
+  client.println("Content-Type: text/plain; charset=utf-8");
+  client.println("Cache-Control: no-cache");
+  client.println("Connection: close");
+  client.println();
+  client.println(msg);
+}
+
+static void handle_delete(WiFiClient& client, const String& body) {
+  // Expect: path=/some/file
+  int eq = body.indexOf("path=");
+  if (eq < 0) { httpText(client, 400, "missing path"); return; }
+
+  String p = body.substring(eq + 5);
+  int amp = p.indexOf('&');
+  if (amp >= 0) p = p.substring(0, amp);
+  p = urlDecode(p);
+
+  if (!pathSafe(p)) { httpText(client, 400, "unsafe path"); return; }
+  if (p == "/") { httpText(client, 400, "refuse to delete /"); return; }
+
+  Serial.print("delete ");
+  Serial.println(p.c_str());
+
+#ifdef ALLOW_DELETE_VIA_WEB
+  // bool ok = deleteRecursive(p.c_str());
+  // if (!ok) { httpText(client, 500, "delete failed"); return; }
+#endif
+
+  httpText(client, 200, "deleted");
+}
+
 static void show_index_html(WiFiClient client)
 {
   client.println("HTTP/1.1 200 OK");
@@ -1504,6 +1607,7 @@ static void handle_web_server()
 
   WiFiClient client = server.available();   // listen for incoming clients
   bool setConfig = 0;
+  bool doDelete = false;
 
   if (!client) {
     return;         // Return if no client
@@ -1585,7 +1689,9 @@ static void handle_web_server()
               if (path.startsWith("/upload")) {
                 handle_upload(client, path, currentLine);
               } else if (path == "/save") {
-                // your config save flow...
+                setConfig = true;
+              } else if (path.startsWith("/delete")) {
+                doDelete = true;
               } else {
                 send_404(client);
               }
@@ -1598,7 +1704,8 @@ static void handle_web_server()
       }
       delay(1);
   }
-  if (setConfig) {
+
+  if (setConfig || doDelete) {
     // Serial.println("Read body");
     String body = "";
     unsigned long t0 = millis();
@@ -1613,14 +1720,19 @@ static void handle_web_server()
       delay(1);
     }
     // Serial.println("Done read body");
-    parseConfig(body);
-    next_turn_off_wifi = millis() + 1000 * 60 * cfg.wifiTurnOff;
 
-    // Redirect to home
-    client.println("HTTP/1.1 303 See Other");
-    client.println("Location: /");
-    client.println("Connection: close");
-    client.println();
+    if (setConfig) {
+      parseConfig(body);
+      next_turn_off_wifi = millis() + 1000 * 60 * cfg.wifiTurnOff;
+
+      // Redirect to home
+      client.println("HTTP/1.1 303 See Other");
+      client.println("Location: /");
+      client.println("Connection: close");
+      client.println();
+    } else if (doDelete) {
+      handle_delete(client, body);
+    }
   }
 
   // close the connection:
