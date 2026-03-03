@@ -1274,6 +1274,72 @@ static inline bool handle_buttons()
   return change_screen_state;
 }
 
+static inline void wifi_connect_or_disconnect()
+{
+  // Try to connect to the WiFi if necessary
+  if (wifi_enabled) {
+    if (wifi_status != WL_CONNECTED) {
+      // Not connected yet....
+      if (counter_wifi == 0) {
+        Serial.print("Attempting to connect to Network named: ");
+        Serial.println(ssid);                   // print the network name (SSID);
+        wifi_loading_screen();
+        // Connect to WPA/WPA2 network. Change this line if using open or WEP network:
+        wifi_status = WiFi.begin(ssid, pass);
+        counter_wifi = 100; // wait one second before trying again
+        if (wifi_status == WL_CONNECTED) {
+          Serial.println("Connected");
+          server_begin_time = millis() + 10000;
+        }
+      }
+      counter_wifi --;
+    } else if (!server_begun) {
+      // Connected, but server not yet begun: do we have an IP address?
+      IPAddress ip = WiFi.localIP();
+      if (ip[0] != 0) {
+          signed long delta = (signed long)(millis() - server_begin_time);
+          if (delta >= 0) {
+            // WiFi is now ready for use
+            mdns.begin(WiFi.localIP(), "arduino");
+            mdns.addServiceRecord("Arduino dehumidifier control._http",
+                        80,
+                        MDNSServiceTCP);
+                
+            if (!setRTC) {
+              setTimeRTC();
+              setRTC = 1;
+              next_update_rtc_time = millis() + (long)25 * 60 * 60 * 1000; // update the RTC via NTP in roughly 25 hours
+            }
+
+            Serial.println("Start server with IP = ");
+            Serial.println(ip);
+            server_begun = 1;
+            server.begin();   // start the web server on port 80
+          }
+      }
+    }
+  }
+
+
+  if (button0 || button1 || button2) {
+      if (!wifi_enabled) {
+          Serial.println("Turn on the wifi");
+          wifi_enabled = 1;
+      }
+      next_turn_off_wifi = millis() + 1000 * 60 * cfg.wifiTurnOff;
+  } else if (wifi_enabled && cfg.wifiTurnOff != 0) {
+    long delta = millis() - next_turn_off_wifi;
+    if (delta > 0) {
+      Serial.println("Turn off the wifi");
+      wifi_status = WL_IDLE_STATUS;
+      server.end();
+      WiFi.end();
+      wifi_enabled = 0;
+      server_begun = 0;
+    }
+  }
+}
+
 void loop() {
 
   if (server_begun) {
@@ -1401,48 +1467,9 @@ void loop() {
   }
   counter_disp --;
 
-#ifdef WIFI
-  if (wifi_enabled) {
-    if (wifi_status != WL_CONNECTED) {
-      if (counter_wifi == 0) {
-        Serial.print("Attempting to connect to Network named: ");
-        Serial.println(ssid);                   // print the network name (SSID);
-        wifi_loading_screen();
-        // Connect to WPA/WPA2 network. Change this line if using open or WEP network:
-        wifi_status = WiFi.begin(ssid, pass);
-        counter_wifi = 100; // wait one second before trying again
-        if (wifi_status == WL_CONNECTED) {
-          Serial.println("Connected");
+  wifi_connect_or_disconnect();
 
-          server_begin_time = millis() + 10000;
-        }
-      }
-      counter_wifi --;
-    } else {
-      IPAddress ip = WiFi.localIP();
-      if (!server_begun && ip[0] != 0) {
-          signed long delta = (signed long)(millis() - server_begin_time);
-          if (delta >= 0) {
-            mdns.begin(WiFi.localIP(), "arduino");
-            mdns.addServiceRecord("Arduino dehumidifier control._http",
-                        80,
-                        MDNSServiceTCP);
-                
-            if (!setRTC) {
-              setTimeRTC();
-              setRTC = 1;
-              next_update_rtc_time = millis() + (long)25 * 60 * 60 * 1000; // update the RTC via NTP in roughly 25 hours
-            }
-
-            Serial.println("Start server with IP = ");
-            Serial.println(ip);
-            server_begun = 1;
-            server.begin();   // start the web server on port 80
-          }
-      }
-    }
-  }
-  if (setRTC) {
+  if (setRTC && server_begun) {
     delta = (signed long)(millis() - next_update_rtc_time);
     if (delta >= 0) {
       Serial.println("Update RTC");
@@ -1450,25 +1477,6 @@ void loop() {
       next_update_rtc_time = millis() + (long)25 * 60 * 60 * 1000; // update the RTC via NTP in roughly 25 hours
     }
   }
-
-  if (button0 || button1 || button2) {
-      if (!wifi_enabled) {
-          Serial.println("Turn on the wifi");
-          wifi_enabled = 1;
-      }
-      next_turn_off_wifi = millis() + 1000 * 60 * cfg.wifiTurnOff;
-  } else if (wifi_enabled && cfg.wifiTurnOff != 0) {
-    long delta = millis() - next_turn_off_wifi;
-    if (delta > 0) {
-      Serial.println("Turn off the wifi");
-      wifi_status = WL_IDLE_STATUS;
-      server.end();
-      WiFi.end();
-      wifi_enabled = 0;
-      server_begun = 0;
-    }
-  }
-#endif
 
   delay(10);
 }
