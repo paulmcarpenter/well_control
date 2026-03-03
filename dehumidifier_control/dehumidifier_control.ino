@@ -1138,6 +1138,36 @@ void handle_web_server()
   Serial.println("client disconnected");
 }
 
+static inline bool update_state()
+{ 
+      float interior_dew = calc_dew_point(temp, humidity);
+      float exterior_dew = calc_dew_point(temp_ext, humidity_ext);
+
+      // By default, check again in one second (may get overridden later)
+      next_update_state = millis() + 1000;
+
+      int humidityTargetDehumidifier = on_dehumidifier ? cfg.humidityTargetDehumidifierOff : cfg.humidityTargetDehumidifierOn;
+      int humidityTargetFan = on_fan ? cfg.humidityTargetFanOff : cfg.humidityTargetFanOn;
+      int dew_point_delta = interior_dew - exterior_dew;
+
+      bool dehumidifierShouldBeOn =
+            humidity > humidityTargetDehumidifier
+            && dew_point_delta < cfg.fanOnlyDewPointDeltaX10 * 0.1;
+
+      bool fanShouldBeOn =
+            humidity > humidityTargetFan
+            && dew_point_delta > cfg.fanAssistDewPointDeltaX10 * 0.1;
+
+      if (on_dehumidifier != dehumidifierShouldBeOn ||
+          on_fan != fanShouldBeOn) {
+          on_dehumidifier = dehumidifierShouldBeOn;
+          on_fan = fanShouldBeOn;
+          next_update_state = millis() + 1000 * cfg.minTimeOff;
+          return true; /* update the screen */
+      }
+      return false; /* didn't update the screen */
+}
+
 
 int counter_disp = 0;
 int counter_wifi = 0;
@@ -1212,31 +1242,7 @@ void loop() {
   }
 
   if (do_update_state) {
-      float interior_dew = calc_dew_point(temp, humidity);
-      float exterior_dew = calc_dew_point(temp_ext, humidity_ext);
-
-      // By default, check again in one second (may get overridden later)
-      next_update_state = millis() + 1000;
-
-      int humidityTargetDehumidifier = on_dehumidifier ? cfg.humidityTargetDehumidifierOff : cfg.humidityTargetDehumidifierOn;
-      int humidityTargetFan = on_fan ? cfg.humidityTargetFanOff : cfg.humidityTargetFanOn;
-      int dew_point_delta = interior_dew - exterior_dew;
-
-      bool dehumidifierShouldBeOn =
-            humidity > humidityTargetDehumidifier
-            && dew_point_delta < cfg.fanOnlyDewPointDeltaX10 * 0.1;
-
-      bool fanShouldBeOn =
-            humidity > humidityTargetFan
-            && dew_point_delta > cfg.fanAssistDewPointDeltaX10 * 0.1;
-
-      if (on_dehumidifier != dehumidifierShouldBeOn ||
-          on_fan != fanShouldBeOn) {
-          on_dehumidifier = dehumidifierShouldBeOn;
-          on_fan = fanShouldBeOn;
-          next_update_state = millis() + 1000 * cfg.minTimeOff;
-          change_screen_state = 1;
-      }
+    change_screen_state |= update_state();
   }
 
   if (server_begun) {
