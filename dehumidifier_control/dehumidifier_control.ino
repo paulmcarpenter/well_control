@@ -524,23 +524,23 @@ int last_on_dehumidifier = 0;
 #define CHART_LEN 72
 
 float temp_chart[CHART_LEN] = {
-  -100,-100,-100,-100,-100,-100,-100,-100,-100,-100,-100,
-  -100,-100,-100,-100,-100,-100,-100,-100,-100,-100,-100,
-  -100,-100,-100,-100,-100,-100,-100,-100,-100,-100,-100,
-  -100,-100,-100,-100,-100,-100,-100,-100,-100,-100,-100,
-  -100,-100,-100,-100,-100,-100,-100,-100,-100,-100,-100,
-  -100,-100,-100,-100,-100,-100,-100,-100,-100,-100,-100,
-  -100,-100,-100,-100,-100,-100
+  NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN,
+  NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN,
+  NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN,
+  NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN,
+  NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN,
+  NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN,
+  NAN, NAN, NAN, NAN, NAN, NAN
 };
 
 float humidity_chart[CHART_LEN] = {
-  -100,-100,-100,-100,-100,-100,-100,-100,-100,-100,-100,
-  -100,-100,-100,-100,-100,-100,-100,-100,-100,-100,-100,
-  -100,-100,-100,-100,-100,-100,-100,-100,-100,-100,-100,
-  -100,-100,-100,-100,-100,-100,-100,-100,-100,-100,-100,
-  -100,-100,-100,-100,-100,-100,-100,-100,-100,-100,-100,
-  -100,-100,-100,-100,-100,-100,-100,-100,-100,-100,-100,
-  -100,-100,-100,-100,-100,-100
+  NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN,
+  NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN,
+  NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN,
+  NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN,
+  NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN,
+  NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN,
+  NAN, NAN, NAN, NAN, NAN, NAN
 };
 
 int chart_pos = 0;
@@ -560,7 +560,7 @@ void draw_data(int y_min, int y_max, const float *data, int x_skip, int *min_v, 
   for(int x = 0; x<CHART_LEN; x ++)
   {
       float y = data[x];
-      if (y > -100) {
+      if (!isnan(y)) { // Not collected yet or NaN from the sensor
         if (y < min_y) {
           min_y = floor(y);
         }
@@ -574,14 +574,14 @@ void draw_data(int y_min, int y_max, const float *data, int x_skip, int *min_v, 
 
   if (min_y < max_y) {
     float scale = (y_max - y_min) * 1.0 / (max_y - min_y);
-    int y_old = -100;
+    int y_old = NAN;
     int j = 0;
     for(int i = 0; i<CHART_LEN; i ++) {
       int x = CHART_X_MIN + i;
       float u = data[(i+chart_pos) % CHART_LEN];
-      if (u > -100) {
+      if (!isnan(u)) {
         int y = y_max - (int)((u-min_y)*scale);
-        if (y_old > -100) {
+        if (!isnan(y_old)) {
           while (y > y_old) {
             { j++; if ((j%x_skip)==0) u8g2.drawPixel(x, y_old); }
             y_old ++;
