@@ -964,7 +964,7 @@ static void show_status_json(WiFiClient client)
 
   client.print("\"fan\":");
   client.print(on_fan ? "true" : "false");
-  client.print(",\"dehumidifier\":");
+  client.print(",\"dehum\":");
   client.print(on_dehumidifier ? "true" : "false");
   client.print(",\"nanCount\":");
   client.print(nanCount);
