@@ -84,27 +84,28 @@ struct Config {
 };
 
 typedef struct  {
-  const char *label;
-  int *valptr;
+  const char *desc;  // for printConfig
+  const char *label; // for HTML form
+  int *valptr;       // pointer to the variable
 } ConfigLabel;
 
 Config cfg;
 
 #define NUM_CONFIG_LABELS 13
 ConfigLabel configLabels[NUM_CONFIG_LABELS] = {
-  { "light_threshold_on", &cfg.lightThresholdOn },
-  { "light_threshold_off", &cfg.lightThresholdOff },
-  { "humidity_target_fan_on", &cfg.humidityTargetFanOn },
-  { "humidity_target_fan_off", &cfg.humidityTargetFanOff },
-  { "humidity_target_dehumidifier_on", &cfg.humidityTargetDehumidifierOn },
-  { "humidity_target_dehumidifier_off", &cfg.humidityTargetDehumidifierOff },
-  { "min_time_on", &cfg.minTimeOn },
-  { "min_time_off", &cfg.minTimeOff },
-  { "wifi_turn_off", &cfg.wifiTurnOff },
-  { "logging_interval", &cfg.loggingInterval },
-  { "rtcscale_ppm", &cfg.rtcScalePPM },
-  { "fan_only_dew_point_delta_x10", &cfg.fanOnlyDewPointDeltaX10 },
-  { "fan_assist_dew_point_delta_x10", &cfg.fanAssistDewPointDeltaX10 },
+  { "lightThresholdOn", "light_threshold_on", &cfg.lightThresholdOn },
+  { "lightThresholdOff", "light_threshold_off", &cfg.lightThresholdOff },
+  { "humidityTargetFanOn", "humidity_target_fan_on", &cfg.humidityTargetFanOn },
+  { "humidityTargetFanOff", "humidity_target_fan_off", &cfg.humidityTargetFanOff },
+  { "humidityTargetDehumidifierOn", "humidity_target_dehumidifier_on", &cfg.humidityTargetDehumidifierOn },
+  { "humidityTargetDehumidifierOff", "humidity_target_dehumidifier_off", &cfg.humidityTargetDehumidifierOff },
+  { "minTimeOn", "min_time_on", &cfg.minTimeOn },
+  { "minTimeOff", "min_time_off", &cfg.minTimeOff },
+  { "wifiTurnOff", "wifi_turn_off", &cfg.wifiTurnOff },
+  { "loggingInterval", "logging_interval", &cfg.loggingInterval },
+  { "rtcScalePPM", "rtcscale_ppm", &cfg.rtcScalePPM },
+  { "fanOnlyDewPointDeltaX10", "fan_only_dew_point_delta_x10", &cfg.fanOnlyDewPointDeltaX10 },
+  { "fanAssistDewPointDeltaX10", "fan_assist_dew_point_delta_x10", &cfg.fanAssistDewPointDeltaX10 },
 };
 
 uint32_t refRTC = 0;
@@ -160,32 +161,11 @@ void printConfig() {
   Serial.println(cfg.magic);
   Serial.print("version: ");
   Serial.println(cfg.version);
-  Serial.print("lightThresholdOn:");
-  Serial.println(cfg.lightThresholdOn);
-  Serial.print("lightThresholdOff:");
-  Serial.println(cfg.lightThresholdOff);
-  Serial.print("humidityTargetFanOn: ");
-  Serial.println(cfg.humidityTargetFanOn);
-  Serial.print("humidityTargetFanOff: ");
-  Serial.println(cfg.humidityTargetFanOff);
-  Serial.print("humidityTargetDehumidifierOn: ");
-  Serial.println(cfg.humidityTargetDehumidifierOn);
-  Serial.print("humidityTargetDehumidifierOff: ");
-  Serial.println(cfg.humidityTargetDehumidifierOff);
-  Serial.print("minTimeOn: ");
-  Serial.println(cfg.minTimeOn); // seconds
-  Serial.print("minTimeOff: ");
-  Serial.println(cfg.minTimeOff); // seconds
-  Serial.print("wifiTurnOff: ");
-  Serial.println(cfg.wifiTurnOff);
-  Serial.print("loggingInterval: ");
-  Serial.println(cfg.loggingInterval);
-  Serial.print("rtcScalePPM: ");
-  Serial.println(cfg.rtcScalePPM);
-  Serial.print("fanOnlyDewPointDeltaX10");
-  Serial.println(cfg.fanOnlyDewPointDeltaX10);
-  Serial.print("fanAssistDewPointDeltaX10");
-  Serial.println(cfg.fanAssistDewPointDeltaX10);
+  for(int i=0; i<NUM_CONFIG_LABELS; i++) {
+    Serial.print(configLabels[i].desc);
+    Serial.print(": ");
+    Serial.println(*configLabels[i].valptr);
+  }
 }
 
 int timeZoneOffsetHours = 1;
