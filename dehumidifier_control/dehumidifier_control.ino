@@ -83,6 +83,30 @@ struct Config {
   int fanAssistDewPointDeltaX10;
 };
 
+typedef struct  {
+  const char *label;
+  int *valptr;
+} ConfigLabel;
+
+Config cfg;
+
+#define NUM_CONFIG_LABELS 13
+ConfigLabel configLabels[NUM_CONFIG_LABELS] = {
+  { "light_threshold_on", &cfg.lightThresholdOn },
+  { "light_threshold_off", &cfg.lightThresholdOff },
+  { "humidity_target_fan_on", &cfg.humidityTargetFanOn },
+  { "humidity_target_fan_off", &cfg.humidityTargetFanOff },
+  { "humidity_target_dehumidifier_on", &cfg.humidityTargetDehumidifierOn },
+  { "humidity_target_dehumidifier_off", &cfg.humidityTargetDehumidifierOff },
+  { "min_time_on", &cfg.minTimeOn },
+  { "min_time_off", &cfg.minTimeOff },
+  { "wifi_turn_off", &cfg.wifiTurnOff },
+  { "logging_interval", &cfg.loggingInterval },
+  { "rtcscale_ppm", &cfg.rtcScalePPM },
+  { "fan_only_dew_point_delta_x10", &cfg.fanOnlyDewPointDeltaX10 },
+  { "fan_assist_dew_point_delta_x10", &cfg.fanAssistDewPointDeltaX10 },
+};
+
 uint32_t refRTC = 0;
 
 static constexpr uint32_t CFG_MAGIC = 0xC0FFEE42;
@@ -96,7 +120,7 @@ static constexpr int EEPROM_CONFIG_ADDR = 0;
 
 int target_humidity_fan = 0; // Run fan if possible to get humidity of 50%
 int target_humidity_dehumidifier = 0; // Run dehumidifier to get this humidity
-Config cfg;
+
 int nanCount = 0;
 
 void setDefaultConfig() {
@@ -1003,28 +1027,6 @@ void show_file(WiFiClient client, const char *name)
     client.println();
 }
 
-typedef struct  {
-  const char *label;
-  int *valptr;
-} ConfigLabel;
-
-
-#define NUM_CONFIG_LABELS 13
-ConfigLabel configLabels[NUM_CONFIG_LABELS] = {
-  { "light_threshold_on", &cfg.lightThresholdOn },
-  { "light_threshold_off", &cfg.lightThresholdOff },
-  { "humidity_target_fan_on", &cfg.humidityTargetFanOn },
-  { "humidity_target_fan_off", &cfg.humidityTargetFanOff },
-  { "humidity_target_dehumidifier_on", &cfg.humidityTargetDehumidifierOn },
-  { "humidity_target_dehumidifier_off", &cfg.humidityTargetDehumidifierOff },
-  { "min_time_on", &cfg.minTimeOn },
-  { "min_time_off", &cfg.minTimeOff },
-  { "wifi_turn_off", &cfg.wifiTurnOff },
-  { "logging_interval", &cfg.loggingInterval },
-  { "rtcscale_ppm", &cfg.rtcScalePPM },
-  { "fan_only_dew_point_delta_x10", &cfg.fanOnlyDewPointDeltaX10 },
-  { "fan_assist_dew_point_delta_x10", &cfg.fanAssistDewPointDeltaX10 },
-};
 
 void parseConfig(String line)
 {
