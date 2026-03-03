@@ -1359,23 +1359,6 @@ void loop() {
 
   change_screen_state |= handle_buttons();
 
-  if (button0 || button1 || button2) {
-      if (!wifi_enabled) {
-          Serial.println("Turn on the wifi");
-          wifi_enabled = 1;
-      }
-      next_turn_off_wifi = millis() + 1000 * 60 * cfg.wifiTurnOff;
-  } else if (wifi_enabled && cfg.wifiTurnOff != 0) {
-    long delta = millis() - next_turn_off_wifi;
-    if (delta > 0) {
-      Serial.println("Turn off the wifi");
-      wifi_status = WL_IDLE_STATUS;
-      server.end();
-      WiFi.end();
-      wifi_enabled = 0;
-      server_begun = 0;
-    }
-  }
 
   
   // Control relay
@@ -1465,6 +1448,24 @@ void loop() {
       Serial.println("Update RTC");
       updateTimeRTC();
       next_update_rtc_time = millis() + (long)25 * 60 * 60 * 1000; // update the RTC via NTP in roughly 25 hours
+    }
+  }
+
+  if (button0 || button1 || button2) {
+      if (!wifi_enabled) {
+          Serial.println("Turn on the wifi");
+          wifi_enabled = 1;
+      }
+      next_turn_off_wifi = millis() + 1000 * 60 * cfg.wifiTurnOff;
+  } else if (wifi_enabled && cfg.wifiTurnOff != 0) {
+    long delta = millis() - next_turn_off_wifi;
+    if (delta > 0) {
+      Serial.println("Turn off the wifi");
+      wifi_status = WL_IDLE_STATUS;
+      server.end();
+      WiFi.end();
+      wifi_enabled = 0;
+      server_begun = 0;
     }
   }
 #endif
