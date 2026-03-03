@@ -1163,7 +1163,7 @@ void loop() {
 
   if (server_begun) {
         // Required for ArduinoMDNS library
-        mdns.run();
+      mdns.run();
       handle_web_server();
   }
 
