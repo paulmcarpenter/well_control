@@ -932,12 +932,14 @@ static void show_index_html(WiFiClient client)
     // and a content-type so the client knows what's coming, then a blank line:
     client.println("HTTP/1.1 200 OK");
     client.println("Content-type:text/html");
+    client.println("Cache-Control: no-cache");
     client.println("Connection: close");
     client.println();
 
     // the content of the HTTP response follows the header:
-
-    client.println("<html><body>");
+    client.println("<html><head>");
+    client.println("<meta http-equiv='refresh' content='5'>");  // refresh every 5 seconds
+    client.println("</head><body>");
     char buf[128];
 
     RTCTime currentTime = getCorrectedRTCTime();
