@@ -1372,7 +1372,7 @@ static const char* getContentType(const char *name)
   if (strcasecmp(ext, "json") == 0)
     return "application/json";
   if (strcasecmp(ext, "csv") == 0)
-    return "text/csv";
+    return "text/plain"; // Not "text/csv" to see in browser rather than downloading
   if (strcasecmp(ext, "txt") == 0)
     return "text/plain";
   if (strcasecmp(ext, "png") == 0)
