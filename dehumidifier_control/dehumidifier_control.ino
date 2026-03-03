@@ -1114,6 +1114,7 @@ static void handle_web_server()
           body += c;
         }
       }
+      delay(1);
     }
     // Serial.println("Done read body");
     parseConfig(body);
