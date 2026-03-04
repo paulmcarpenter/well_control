@@ -1537,6 +1537,142 @@ static void parseConfig(String line)
     printConfig();
 }
 
+//    sprintf(buf, "%4d,%02d,%02d,%02d,%02d,%02d,%f,%f,%f,%f,%d,%d,%d",
+static int parseCsvLine(const char* s,
+                        float &ti,float &hi,float &to,float &ho,
+                        int &fan,int &dehum) {
+  // very small CSV parser for your fixed format
+  // returns 1 if ok, 0 if not
+  // fields: y,m,d,h,min,sec,ti,hi,to,ho,fan,dehum,nan
+  int y,mo,da,hh,mm,ss,nan;
+  int n = sscanf(s, "%d,%d,%d,%d,%d,%d,%f,%f,%f,%f,%d,%d,%d",
+                 &y,&mo,&da,&hh,&mm,&ss,
+                 &ti,&hi,&to,&ho,&fan,&dehum,&nan);
+  return (n == 13);
+}
+
+// sscanf does not seem to support %f for floats
+//  int n = sscanf(line.c_str(),
+//      "%d,%d,%d,%d,%d,%d,%f,%f,%f,%f,%d,%d,%d",
+//      &y,&mo,&da,&hh,&mm,&ss,
+//      &ti2,&hi2,&to2,&ho2,&fan2,&dehum2,&nan
+//    );
+static bool parseCsv13(const char* s,
+                       int &y,int &mo,int &da,int &hh,int &mm,int &ss,
+                       float &ti,float &hi,float &to,float &ho,
+                       int &fan,int &dehum,int &nan)
+{
+  // Helper to skip a comma if present
+  auto skipComma = [&](const char* &p) {
+    if (*p == ',') p++;
+  };
+
+  const char* p = s;
+  char* endp = nullptr;
+
+  // ints
+  y   = (int)strtol(p, &endp, 10); if (endp==p) return false; p=endp; skipComma(p);
+  mo  = (int)strtol(p, &endp, 10); if (endp==p) return false; p=endp; skipComma(p);
+  da  = (int)strtol(p, &endp, 10); if (endp==p) return false; p=endp; skipComma(p);
+  hh  = (int)strtol(p, &endp, 10); if (endp==p) return false; p=endp; skipComma(p);
+  mm  = (int)strtol(p, &endp, 10); if (endp==p) return false; p=endp; skipComma(p);
+  ss  = (int)strtol(p, &endp, 10); if (endp==p) return false; p=endp; skipComma(p);
+
+  // floats (use strtod; cast to float)
+  ti  = (float)strtod(p, &endp); if (endp==p) return false; p=endp; skipComma(p);
+  hi  = (float)strtod(p, &endp); if (endp==p) return false; p=endp; skipComma(p);
+  to  = (float)strtod(p, &endp); if (endp==p) return false; p=endp; skipComma(p);
+  ho  = (float)strtod(p, &endp); if (endp==p) return false; p=endp; skipComma(p);
+
+  // ints
+  fan   = (int)strtol(p, &endp, 10); if (endp==p) return false; p=endp; skipComma(p);
+  dehum = (int)strtol(p, &endp, 10); if (endp==p) return false; p=endp; skipComma(p);
+  nan   = (int)strtol(p, &endp, 10); if (endp==p) return false;
+
+  return true;
+}
+
+static void show_series_json(WiFiClient &client, const char *pathCsv, int maxPoints)
+{
+  File f = SD.open(pathCsv);
+  if (!f) { send_404(client); return; }
+
+  // Count lines quickly (optional) or just do streaming downsample:
+  // We'll use a simple stride method: keep 1 out of every stride lines.
+  // First pass count (cheap enough for daily files), then second pass output.
+  int lines = 0;
+  while (f.available()) { f.readStringUntil('\n'); lines++; }
+  f.close();
+
+  // subtract header
+  if (lines <= 1) lines = 1;
+  int dataLines = lines - 1;
+  int stride = 1;
+  if (maxPoints > 0 && dataLines > maxPoints) stride = (dataLines + maxPoints - 1) / maxPoints;
+
+  f = SD.open(pathCsv);
+  if (!f) { send_404(client); return; }
+
+  client.println("HTTP/1.1 200 OK");
+  client.println("Content-Type: application/json");
+  client.println("Cache-Control: no-cache");
+  client.println("Connection: close");
+  client.println();
+
+  // skip header
+  f.readStringUntil('\n');
+
+  client.print("{\"path\":\""); client.print(pathCsv); client.print("\",\"points\":[");
+  bool first = true;
+  int idx = 0;
+
+  while (f.available()) {
+    String line = f.readStringUntil('\n');
+    if (line.length() < 10) continue;
+
+    if ((idx % stride) != 0) { idx++; continue; }
+    idx++;
+
+    float ti,hi,to,ho;
+    int fan,dehum;
+    float dummy;
+    // parse using c-string
+    float ti2, hi2, to2, ho2;
+    int fan2, dehum2;
+    // (use a small helper with sscanf on line.c_str())
+    int y,mo,da,hh,mm,ss,nan;
+    //Serial.print("Process line: ");
+    //Serial.println(line.c_str());
+    /*int n = sscanf(line.c_str(),
+      "%d,%d,%d,%d,%d,%d,%f,%f,%f,%f,%d,%d,%d",
+      &y,&mo,&da,&hh,&mm,&ss,
+      &ti2,&hi2,&to2,&ho2,&fan2,&dehum2,&nan
+    );*/
+    if (!parseCsv13(line.c_str(), y,mo,da,hh,mm,ss, ti2,hi2,to2,ho2, fan2,dehum2,nan)) {
+      continue;
+    }
+    //Serial.println("ok");
+
+    if (!first) client.print(",");
+    first = false;
+
+    // pack time as minutes since midnight (tiny) + values
+    int tmin = hh*60 + mm;
+    client.print("["); client.print(tmin); client.print(",");
+    client.print(ti2,1); client.print(",");
+    client.print(hi2,0); client.print(",");
+    client.print(to2,1); client.print(",");
+    client.print(ho2,0); client.print(",");
+    client.print(fan2); client.print(",");
+    client.print(dehum2);
+    client.print("]");
+  }
+
+  client.print("]}");
+  client.println();
+  f.close();
+}
+
 static void handle_web_server()
 {
   #ifdef USE_MATRIX
@@ -1597,6 +1733,51 @@ static void handle_web_server()
         show_file(client, "index.htm");
       } else if (strncmp(filename, "status.json", 11) == 0) {
         show_status_json(client);
+      }  else if (strncmp(filename, "series.json", 11) == 0) {
+          // extract ?path=... and ?max=...
+          const char *q = strchr(filename, '?');
+
+          String path = "/2026/03/04.CSV";   // default for testing
+          int maxPoints = 300;
+
+          if (q) {
+            const char *p;
+
+            // path=
+            p = strstr(q, "path=");
+            if (p) {
+              p += 5;
+              path = "";
+              while (*p && *p != '&') {
+                char c = *p++;
+                if (c == '+') c = ' ';
+                if (c == '%' && isxdigit((unsigned char)p[0]) && isxdigit((unsigned char)p[1])) {
+                  auto hex = [](char x)->int {
+                    if (x>='0'&&x<='9') return x-'0';
+                    if (x>='a'&&x<='f') return 10+x-'a';
+                    if (x>='A'&&x<='F') return 10+x-'A';
+                    return 0;
+                  };
+                  c = (char)((hex(p[0])<<4) | hex(p[1]));
+                  p += 2;
+                }
+                path += c;
+              }
+            }
+
+            // max=
+            p = strstr(q, "max=");
+            if (p) {
+              maxPoints = atoi(p + 4);
+            }
+          }
+
+          Serial.print("Series request: ");
+          Serial.print(path);
+          Serial.print(" points ");
+          Serial.println(maxPoints);
+
+          show_series_json(client, path.c_str(), maxPoints);
       } else if (strncmp(filename, "list.json", 9) == 0) {
         // extract ?dir=...
         const char *q = strchr(filename, '?');

@@ -26,3 +26,26 @@ background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);}
 label{display:block;font-size:13px;opacity:.9;margin-bottom:6px;}
 input[type=number]{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.14);background:rgba(0,0,0,.18);color:#e8ecff;outline:none;}
 input[type=number]:focus{border-color:rgba(183,198,255,.55);box-shadow:0 0 0 3px rgba(183,198,255,.14);}
+.charts2x2{
+  display:grid;
+  gap:10px;
+  grid-template-columns: 1fr;          /* default: phone = stacked */
+}
+
+.charts2x2 canvas{
+  width:100%;
+  height:170px;                         /* display height */
+  border:1px solid #ddd;
+  border-radius:8px;
+  background:#111;                      /* if you want dark */
+}
+
+/* Make the relay chart shorter */
+.charts2x2 #c0{ height:110px; }
+
+/* Tablet/desktop: 2 columns */
+@media (min-width: 720px){
+  .charts2x2{
+    grid-template-columns: 1fr 1fr;
+  }
+}

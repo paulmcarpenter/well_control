@@ -135,3 +135,187 @@ async function loadDir(dir){
 // load root on page load
 loadDir("/");
 </script>
+
+<div class="charts2x2">
+  <canvas id="c0" width="900" height="110"></canvas>
+  <canvas id="c1" width="900" height="170"></canvas>
+  <canvas id="c2" width="900" height="170"></canvas>
+  <canvas id="c3" width="900" height="170"></canvas>
+</div>
+
+<script>
+function dewPointC(tC, rh) {
+  // Magnus formula; good enough for this UI
+  const a = 17.625, b = 243.04;
+  const gamma = Math.log(rh/100) + (a*tC)/(b+tC);
+  return (b*gamma)/(a-gamma);
+}
+
+function bounds(series) {
+  let xmin=Infinity,xmax=-Infinity,ymin=Infinity,ymax=-Infinity;
+  for (const p of series) {
+    if (!isFinite(p.x) || !isFinite(p.y)) continue;
+    xmin=Math.min(xmin,p.x); xmax=Math.max(xmax,p.x);
+    ymin=Math.min(ymin,p.y); ymax=Math.max(ymax,p.y);
+  }
+  if (!(xmax>xmin)) { xmin=0; xmax=1; }
+  if (!(ymax>ymin)) { ymin=0; ymax=1; }
+  return {xmin,xmax,ymin,ymax};
+}
+
+function drawAxes(g, W, H, pad, xmin, xmax, ymin, ymax, title) {
+  g.clearRect(0,0,W,H);
+  g.strokeStyle = "white";
+  g.fillStyle = "white";
+  g.font = "12px sans-serif";
+  g.fillText(title, 10, 14);
+
+  // plot box
+  g.strokeRect(pad, pad, W-2*pad, H-2*pad);
+
+  // y labels (min/max)
+  g.fillText(ymax.toFixed(1), 10, pad+10);
+  g.fillText(ymin.toFixed(1), 10, H-pad);
+}
+
+function drawLines(canvas, title, seriesList) {
+  const g = canvas.getContext("2d");
+  const W = canvas.width, H = canvas.height;
+  const pad = 28;
+
+  // global bounds across all series
+  let all = [];
+  for (const s of seriesList) all = all.concat(s.data);
+  const {xmin,xmax,ymin,ymax} = bounds(all);
+
+  const sx = x => pad + (x-xmin)*(W-2*pad)/(xmax-xmin);
+  const sy = y => H-pad - (y-ymin)*(H-2*pad)/(ymax-ymin);
+
+  drawAxes(g, W, H, pad, xmin, xmax, ymin, ymax, title);
+
+  for (const s of seriesList) {
+	g.strokeStyle = s.color || "white";
+    g.beginPath();
+    let first=true;
+    for (const p of s.data) {
+      if (!isFinite(p.y)) continue;
+      const X=sx(p.x), Y=sy(p.y);
+      if (first) { g.moveTo(X,Y); first=false; } else g.lineTo(X,Y);
+    }
+    g.stroke(); // default color (you said you don't care about colors here)
+	  if (s.label) {
+		  const y = 14 + 14*seriesList.indexOf(s);
+
+		  // colored line marker
+		  g.strokeStyle = s.color || "white";
+		  g.lineWidth = 3;
+		  g.beginPath();
+		  g.moveTo(W-150, y-4);
+		  g.lineTo(W-130, y-4);
+		  g.stroke();
+
+		  // label text
+		  g.fillStyle = s.color || "white";
+		  g.fillText(s.label, W-125, y);
+		}
+  }
+
+  // x labels: show start/end as HH:MM
+  function fmt(tmin) {
+    const h = Math.floor(tmin/60), m = tmin%60;
+    return String(h).padStart(2,'0')+":"+String(m).padStart(2,'0');
+  }
+  g.fillText(fmt(Math.round(xmin)), pad, H-8);
+  g.fillText(fmt(Math.round(xmax)), W-pad-40, H-8);
+}
+
+function drawOnOff(canvas, title, pts) {
+  // pts: {x, fan, dehum}
+  const g = canvas.getContext("2d");
+  const W = canvas.width, H = canvas.height;
+  const pad = 28;
+
+  let xmin=Infinity, xmax=-Infinity;
+  for (const p of pts) { xmin=Math.min(xmin,p.x); xmax=Math.max(xmax,p.x); }
+  if (!(xmax>xmin)) { xmin=0; xmax=1; }
+
+  const sx = x => pad + (x-xmin)*(W-2*pad)/(xmax-xmin);
+  g.strokeStyle = "white";
+
+  g.clearRect(0,0,W,H);
+  g.font = "12px sans-serif";
+  g.fillText(title, 10, 14);
+  g.strokeRect(pad, pad, W-2*pad, H-2*pad);
+
+  // Two horizontal lanes
+  const laneH = (H-2*pad)/2;
+  const fanY0 = pad;
+  const dehY0 = pad + laneH;
+
+  g.fillText("Fan",  10, fanY0 + 18);
+  g.fillText("Dehum",10, dehY0 + 18);
+
+  // Draw as step-rects between sample times
+  for (let i=0; i<pts.length-1; i++) {
+    const a=pts[i], b=pts[i+1];
+    const x0=sx(a.x), x1=sx(b.x);
+  if (a.fan) {
+	  g.fillStyle = "#4caf50"; // green
+	  g.fillRect(x0, fanY0 + 6,  Math.max(1,x1-x0), laneH-12);
+  }
+	  if (a.dehum) {
+	  g.fillStyle = "#ff7043"; // orange/red
+		  g.fillRect(x0, dehY0 + 6,  Math.max(1,x1-x0), laneH-12);
+	}
+  }
+
+  function fmt(tmin) {
+    const h = Math.floor(tmin/60), m = tmin%60;
+    return String(h).padStart(2,'0')+":"+String(m).padStart(2,'0');
+  }
+  g.fillText(fmt(Math.round(xmin)), pad, H-8);
+  g.fillText(fmt(Math.round(xmax)), W-pad-40, H-8);
+}
+
+async function loadCharts() {
+  // Choose the file you want (you can automate this via list.json later)
+  const path = "/2026/03/04.CSV";
+
+  const r = await fetch(`/series.json?path=${encodeURIComponent(path)}&max=500`, {cache:"no-store"});
+  // const r = await fetch(`series.json`, {cache:"no-store"});
+  if(!r.ok) throw new Error(r.status);
+  const j = await r.json();
+  const points = j.points; // [tMin, tIn, hIn, tOut, hOut, fan, dehum]
+
+  // Build series
+  const onoff = points.map(p => ({ x:p[0], fan:!!p[5], dehum:!!p[6] }));
+
+  const tIn  = points.map(p => ({ x:p[0], y:p[1] }));
+  const tOut = points.map(p => ({ x:p[0], y:p[3] }));
+
+  const hIn  = points.map(p => ({ x:p[0], y:p[2] }));
+  const hOut = points.map(p => ({ x:p[0], y:p[4] }));
+
+  const dIn  = points.map(p => ({ x:p[0], y: dewPointC(p[1], p[2]) }));
+  const dOut = points.map(p => ({ x:p[0], y: dewPointC(p[3], p[4]) }));
+
+  drawOnOff(document.getElementById("c0"), "Relays on/off", onoff);
+	drawLines(document.getElementById("c1"), "Temperature (°C)", [
+  {label:"Inside",  data:tIn,  color:"#4fc3f7"},   // blue
+  {label:"Outside", data:tOut, color:"#ffb74d"},   // orange
+]);
+
+	drawLines(document.getElementById("c2"), "Humidity (%)", [
+  {label:"Inside",  data:hIn,  color:"#81c784"},   // green
+  {label:"Outside", data:hOut, color:"#ba68c8"},   // purple
+]);
+
+	drawLines(document.getElementById("c3"), "Dew point (°C)", [
+  {label:"Inside",  data:dIn,  color:"#26c6da"},
+  {label:"Outside", data:dOut, color:"#ef5350"},
+]);
+}
+
+loadCharts();
+</script>
+</body></html>
