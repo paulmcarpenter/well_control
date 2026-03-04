@@ -1775,11 +1775,12 @@ static int readButtonsDebounced()
   // Exactly one button is pressed -> identify it
   int b = p0 ? 0 : (p1 ? 1 : 2);
 
-  // Cancel debounce if candidate changes
+  // Start timer when first pressed
   if (debouncedBtn == -1) {
       debouncedBtn = b;
       debounceStartMs = millis();
   } else if (debouncedBtn != b) {
+    // Cancel debounce if candidate changes
     debouncedBtn = -1;
     debounceStartMs = 0;
     return -1;
@@ -2136,6 +2137,3 @@ void loop() {
 
   delay(10);
 }
-
-
-
