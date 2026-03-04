@@ -1008,6 +1008,11 @@ static void show_status_json(WiFiClient client)
   client.print(on_fan ? "true" : "false");
   client.print(",\"dehum\":");
   client.print(on_dehumidifier ? "true" : "false");
+  client.print(",\"forceFan\":");
+  client.print(force_fan ? "true" : "false");
+  client.print(",\"forceDehum\":");
+  client.print(force_dehumidifier ? "true" : "false");
+
   client.print(",\"nanCount\":");
   client.print(nanCount);
   client.print(",\"dewDelta\":");
