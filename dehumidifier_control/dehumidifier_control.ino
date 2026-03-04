@@ -1664,31 +1664,83 @@ static inline bool update_state()
 int counter_disp = 0;
 int counter_wifi = 0;
 int screen_state = 0;
-int button0 = 0;
-int button1 = 0;
-int button2 = 0;
 bool display_on = 1;
 int cc = 0;
 
 #define FORCE_SCREEN_TIME (1000 * 60) // One minute
 
-static inline bool handle_buttons()
-{
-  bool pressed0 = !mcp.digitalRead(BUTTON0_PIN);
-  bool pressed1 = !mcp.digitalRead(BUTTON1_PIN);
-  bool pressed2 = !mcp.digitalRead(BUTTON2_PIN);
-  bool down0 = pressed0 && !button0;
-  bool down1 = pressed1 && !button1;
-  bool down2 = pressed2 && !button2;
-  bool change_screen_state = 0;
+static int debouncedBtn = -1;               // candidate button being debounced (0/1/2)
+static uint32_t debounceStartMs = 0;        // when candidate became active
+static bool button_latched = false;                // true once we've emitted an event; wait for release
+static const uint32_t DEBOUNCE_MS = 50;    // debounce time (ms)
 
-  // This might happen when there is an I2C glitch
-  if ( (int)down0 + (int)down1 + (int)down2 >= 2) {
-    // Ignore if more than one button pressed at the same time
-    down0 = 0;
-    down1 = 0;
-    down2 = 0;
+static uint8_t stableReadMask()
+{
+  // 3 quick reads; take majority vote per bit (cheap + effective)
+  uint8_t a = mcp.readGPIOA();
+  delayMicroseconds(200);
+  uint8_t b = mcp.readGPIOA();
+  delayMicroseconds(200);
+  uint8_t c = mcp.readGPIOA();
+
+  // majority vote bitwise: (a&b) | (a&c) | (b&c)
+  return (a & b) | (a & c) | (b & c);
+}
+
+static int readButtonsDebounced()
+{
+  uint16_t gpio = stableReadMask();
+  bool p0 = !(gpio & (1 << BUTTON0_PIN));
+  bool p1 = !(gpio & (1 << BUTTON1_PIN));
+  bool p2 = !(gpio & (1 << BUTTON2_PIN));
+
+  int sum = (int)p0 + (int)p1 + (int)p2;
+
+  // Must fully release before another event can fire
+  if (button_latched) {
+    if (sum == 0) {
+      button_latched = false;
+      debouncedBtn = -1;
+      debounceStartMs = 0;
+    }
+    return -1;
   }
+
+  // Reject "none" and "multiple" — great for I2C-glitch immunity
+  if (sum != 1) {
+    debouncedBtn = -1;
+    debounceStartMs = 0;
+    return -1;
+  }
+
+  // Exactly one button is pressed -> identify it
+  int b = p0 ? 0 : (p1 ? 1 : 2);
+
+  // Cancel debounce if candidate changes
+  if (debouncedBtn == -1) {
+      debouncedBtn = b;
+      debounceStartMs = millis();
+  } else if (debouncedBtn != b) {
+    debouncedBtn = -1;
+    debounceStartMs = 0;
+    return -1;
+  }
+
+  // Same candidate still pressed -> has it been stable long enough?
+  if ((int32_t)(millis() - debounceStartMs) >= (int32_t)DEBOUNCE_MS) {
+    button_latched = true;       // emit exactly once until release
+    return debouncedBtn;  // 0/1/2
+  }
+  return -1;
+}
+
+static inline bool handle_buttons(int &fired_num)
+{
+  fired_num = readButtonsDebounced();
+  bool down0 = (fired_num == 0);
+  bool down1 = (fired_num == 1);
+  bool down2 = (fired_num == 2);
+  bool change_screen_state = 0;
 
   if (!force_num) {
     if (down0) {
@@ -1782,13 +1834,10 @@ static inline bool handle_buttons()
     }
   }
 
-  button0 = pressed0;
-  button1 = pressed1;
-  button2 = pressed2;
   return change_screen_state;
 }
 
-static inline void wifi_connect_or_disconnect()
+static inline void wifi_connect_or_disconnect(int button_down)
 {
   // Try to connect to the WiFi if necessary
   if (wifi_enabled) {
@@ -1834,8 +1883,7 @@ static inline void wifi_connect_or_disconnect()
     }
   }
 
-
-  if (button0 || button1 || button2) {
+  if (button_down != -1) {
       if (!wifi_enabled) {
           Serial.println("Turn on the wifi");
           wifi_enabled = 1;
@@ -1973,7 +2021,8 @@ void loop() {
     }
   }
 
-  change_screen_state |= handle_buttons();
+  int button_down;
+  change_screen_state |= handle_buttons(button_down);
 
   // Control relay
   digitalWrite(FAN_PIN, on_fan ? LOW : HIGH);
@@ -2015,7 +2064,7 @@ void loop() {
   }
   counter_disp --;
 
-  wifi_connect_or_disconnect();
+  wifi_connect_or_disconnect(button_down);
 
   if (setRTC && server_running) {
     delta = (signed long)(millis() - next_update_rtc_time);
