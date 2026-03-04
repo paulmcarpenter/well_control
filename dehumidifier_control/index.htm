@@ -279,6 +279,8 @@ function drawOnOff(canvas, title, pts) {
   g.strokeStyle = "white";
 
   g.clearRect(0,0,W,H);
+  g.strokeStyle = "white";
+  g.fillStyle = "white";
   g.font = chartFont;
   g.fillText(title, 10, 24);
   g.strokeRect(pad, pad, W-2*pad, H-2*pad);
@@ -287,9 +289,6 @@ function drawOnOff(canvas, title, pts) {
   const laneH = (H-2*pad)/2;
   const fanY0 = pad;
   const dehY0 = pad + laneH;
-
-  g.fillText("Fan",  10, fanY0 + 18);
-  g.fillText("Dehum",10, dehY0 + 18);
 
   // Draw as step-rects between sample times
   for (let i=0; i<pts.length-1; i++) {
