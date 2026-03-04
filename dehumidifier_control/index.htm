@@ -322,6 +322,17 @@ function drawOnOff(canvas, title, pts) {
 	 ]);
 }
 
+function fitCanvasToCSS(canvas){
+  const dpr = window.devicePixelRatio || 1;
+  const r = canvas.getBoundingClientRect();
+  const w = Math.max(1, Math.round(r.width * dpr));
+  const h = Math.max(1, Math.round(r.height * dpr));
+  if (canvas.width !== w || canvas.height !== h){
+    canvas.width = w;
+    canvas.height = h;
+  }
+}
+
 async function loadCharts() {
   // Choose the file you want (you can automate this via list.json later)
   const path = "/2026/03/04.CSV";
@@ -344,18 +355,24 @@ async function loadCharts() {
   const dIn  = points.map(p => ({ x:p[0], y: dewPointC(p[1], p[2]) }));
   const dOut = points.map(p => ({ x:p[0], y: dewPointC(p[3], p[4]) }));
 
-  drawOnOff(document.getElementById("c0"), "Relays on/off", onoff);
-	drawLines(document.getElementById("c1"), "Temperature (°C)", [
+  const c0 = document.getElementById("c0");
+  const c1 = document.getElementById("c1");
+  const c2 = document.getElementById("c2");
+  const c3 = document.getElementById("c3");
+  [ c0,c1,c2,c3 ].forEach(fitCanvasToCSS);
+
+  drawOnOff(c0, "Relays on/off", onoff);
+	drawLines(c1, "Temperature (°C)", [
   {label:"Inside",  data:tIn,  color:"#4fc3f7"},   // blue
   {label:"Outside", data:tOut, color:"#ffb74d"},   // orange
 ]);
 
-	drawLines(document.getElementById("c2"), "Humidity (%)", [
+	drawLines(c2, "Humidity (%)", [
   {label:"Inside",  data:hIn,  color:"#81c784"},   // green
   {label:"Outside", data:hOut, color:"#ba68c8"},   // purple
 ]);
 
-	drawLines(document.getElementById("c3"), "Dew point (°C)", [
+	drawLines(c3, "Dew point (°C)", [
   {label:"Inside",  data:dIn,  color:"#26c6da"},
   {label:"Outside", data:dOut, color:"#ef5350"},
 ]);
