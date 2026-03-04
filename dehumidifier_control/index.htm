@@ -43,8 +43,22 @@
 </div>
 
 <script>
+
+let resolveFirstStatus;
+const firstStatusPromise = new Promise((resolve) => { resolveFirstStatus = resolve; });
+// If status fails forever, this stays pending (fine).
+
 const chartFont = "24px " + getComputedStyle(document.body).fontFamily;
 const axisFont = "18px " + getComputedStyle(document.body).fontFamily;
+
+function csvPathFromStatusTime(isoLike){
+  // isoLike: "2026-03-04T23:09:59"
+  // -> "/2026/03/04.CSV"
+  const y  = isoLike.slice(0,4);
+  const mo = isoLike.slice(5,7);
+  const d  = isoLike.slice(8,10);
+  return `/${y}/${mo}/${d}.CSV`;
+}
 
     const $=id=>document.getElementById(id);
     function set(id,t){const e=$(id); if(e) e.textContent=t;}
@@ -65,6 +79,10 @@ const axisFont = "18px " + getComputedStyle(document.body).fontFamily;
         const r=await fetch('/status.json?ts='+t0,{cache:'no-store'});
         if(!r.ok) throw new Error(r.status);
         const j=await r.json();
+
+	  // Resolve the "firstStatus" promise exactly once
+		if (resolveFirstStatus) { resolveFirstStatus(j); resolveFirstStatus = null; }
+
         set('time', j.time);
         set('in_v',  j.in.t.toFixed(1)+'°C\u00A0'+Math.round(j.in.h)+'%');
         set('in_dew','Dew point '+j.in.dew.toFixed(1)+'°C');
@@ -377,7 +395,9 @@ function fitCanvasToCSS(canvas){
 
 async function loadCharts() {
   // Choose the file you want (you can automate this via list.json later)
-  const path = "/2026/03/04.CSV";
+  const j0 = await firstStatusPromise;   // waits for first good status.json
+  const path = csvPathFromStatusTime(j0.time);
+//  const path = csvPathFromStatusTime("2026-03-04T23:09:59");
 
   const r = await fetch(`/series.json?path=${encodeURIComponent(path)}&max=500`, {cache:"no-store"});
   // const r = await fetch(`series.json`, {cache:"no-store"});
