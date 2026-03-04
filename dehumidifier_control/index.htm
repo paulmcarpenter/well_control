@@ -225,6 +225,9 @@ function drawLines(canvas, title, seriesList) {
     const h = Math.floor(tmin/60), m = tmin%60;
     return String(h).padStart(2,'0')+":"+String(m).padStart(2,'0');
   }
+
+  g.fillStyle = "white";
+  g.font = "12px sans-serif";
   g.fillText(fmt(Math.round(xmin)), pad, H-8);
   g.fillText(fmt(Math.round(xmax)), W-pad-40, H-8);
 }
@@ -273,6 +276,9 @@ function drawOnOff(canvas, title, pts) {
     const h = Math.floor(tmin/60), m = tmin%60;
     return String(h).padStart(2,'0')+":"+String(m).padStart(2,'0');
   }
+
+  g.fillStyle = "white";
+  g.font = "12px sans-serif";
   g.fillText(fmt(Math.round(xmin)), pad, H-8);
   g.fillText(fmt(Math.round(xmax)), W-pad-40, H-8);
 }
