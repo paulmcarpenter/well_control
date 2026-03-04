@@ -1641,10 +1641,14 @@ static inline bool update_state()
             humidity > humidityTargetDehumidifier
             && dew_point_delta < cfg.fanOnlyDewPointDeltaX10 * 0.1;
 
+      // Fan on if:
+      //     (1) Humidity higher than the target for the fan
+      // and (2) Either (a) Dehumidifier is off and outside humidity < inside humidity (fan only)
+      //             or (b) (Dehumidifier is on) and outside humidity << inside humidity (fan assist)
       bool fanShouldBeOn =
             humidity > humidityTargetFan
-            && (!dehumidifierShouldBeOn
-            || dew_point_delta > cfg.fanAssistDewPointDeltaX10 * 0.1);
+            && ( (!dehumidifierShouldBeOn && dew_point_delta > 0)
+                  || dew_point_delta > cfg.fanAssistDewPointDeltaX10 * 0.1);
 
       if (on_dehumidifier != dehumidifierShouldBeOn ||
           on_fan != fanShouldBeOn) {
