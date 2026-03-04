@@ -42,7 +42,7 @@ input[type=number]:focus{border-color:rgba(183,198,255,.55);box-shadow:0 0 0 3px
 }
 
 /* Make the relay chart shorter */
-.charts2x2 #c0{ height:110px; }
+/* .charts2x2 #c0{ height:110px; } */
 
 /* Tablet/desktop: 2 columns */
 @media (min-width: 720px){
