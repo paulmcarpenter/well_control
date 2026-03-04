@@ -1597,19 +1597,6 @@ static void show_series_json(WiFiClient &client, const char *pathCsv, int maxPoi
   File f = SD.open(pathCsv);
   if (!f) { send_404(client); return; }
 
-  // Count lines quickly (optional) or just do streaming downsample:
-  // We'll use a simple stride method: keep 1 out of every stride lines.
-  // First pass count (cheap enough for daily files), then second pass output.
-  int lines = 0;
-  while (f.available()) { f.readStringUntil('\n'); lines++; }
-  f.close();
-
-  // subtract header
-  if (lines <= 1) lines = 1;
-  int dataLines = lines - 1;
-  int stride = 1;
-  if (maxPoints > 0 && dataLines > maxPoints) stride = (dataLines + maxPoints - 1) / maxPoints;
-
   f = SD.open(pathCsv);
   if (!f) { send_404(client); return; }
 
@@ -1630,7 +1617,6 @@ static void show_series_json(WiFiClient &client, const char *pathCsv, int maxPoi
     String line = f.readStringUntil('\n');
     if (line.length() < 10) continue;
 
-    if ((idx % stride) != 0) { idx++; continue; }
     idx++;
 
     float ti,hi,to,ho;
