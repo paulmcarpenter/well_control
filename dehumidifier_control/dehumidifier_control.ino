@@ -1568,38 +1568,25 @@ static void handle_web_server()
   
   bool done = false;
 
-  String currentLine = "";                // make a String to hold incoming data from the client
   while (!done && client.connected() && (millis() - start) < 1000) {
 
-    currentLine = "";                // make a String to hold incoming data from the client
-    // Read a line
-    bool doneLine = false;
-    while (!doneLine && client.connected() && (millis()-start) < 1000) {
-      bool available;
-      while (available = client.available()) {
-        char c = client.read();             // read a byte, then
-        if (c == '\n') {
-          doneLine = true;
-          break;
-        } else if (c != '\r') {
-          currentLine += c;
-        }
-      }
-      if (!available) {
-        delay(1);
-      }
+    char currentLine[256];
+    int n = client.readBytesUntil('\n', currentLine, sizeof(currentLine)-1);
+    currentLine[n] = 0;
+    if (n > 0 && currentLine[n-1] == '\r') {
+      currentLine[n-1] = 0;
     }
 
     // Finish on an empty line
-    if (currentLine.length() == 0) {
+    if (currentLine[0] == 0) {
       done = true;
       break;
     }
 
     // Process the line
-    if (currentLine.startsWith("GET /")) {
+    if (strncmp(currentLine, "GET /", 5) == 0) {
       char filename[256];
-      const char *p = currentLine.c_str() + 5;
+      const char *p = currentLine + 5;
       char *q = filename;
       while (*p != ' ' && *p != 0) {
         *q++ = *p++;
@@ -1647,10 +1634,11 @@ static void handle_web_server()
         Serial.println(filename);
         show_file(client, filename);
       }
-    } else if (currentLine.startsWith("POST ")) {
-      int sp1 = currentLine.indexOf(' ');
-      int sp2 = currentLine.indexOf(' ', sp1 + 1);
-      String path = currentLine.substring(sp1 + 1, sp2);
+    } else if (strncmp(currentLine, "POST ", 5) == 0) {
+      String line = currentLine;
+      int sp1 = line.indexOf(' ');
+      int sp2 = line.indexOf(' ', sp1 + 1);
+      String path = line.substring(sp1 + 1, sp2);
 
       if (path.startsWith("/upload")) {
         handle_upload(client, path, currentLine);
