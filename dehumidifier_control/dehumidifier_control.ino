@@ -1594,69 +1594,80 @@ static bool parseCsv13(const char* s,
 
 static void show_series_json(WiFiClient &client, const char *pathCsv, int maxPoints)
 {
+  char inbuf[256], outbuf[256];
   File f = SD.open(pathCsv);
   if (!f) { send_404(client); return; }
 
-  f = SD.open(pathCsv);
-  if (!f) { send_404(client); return; }
+  // Build output in outbuf
+  char *p = outbuf;
+  int m = sizeof(outbuf)-1;
 
-  client.println("HTTP/1.1 200 OK");
-  client.println("Content-Type: application/json");
-  client.println("Cache-Control: no-cache");
-  client.println("Connection: close");
-  client.println();
+  int n = snprintf(p, m,
+    "HTTP/1.1 200 OK\r\n"
+    "Content-Type: application/json\r\n"
+    "Cache-Control: no-cache\r\n"
+    "Connection: close\r\n\r\n"
+    "{\"path\":\"%s\",\"points\":[", pathCsv);
+  p += n;
+  m -= n;
 
   // skip header
-  f.readStringUntil('\n');
+  (void)f.readBytesUntil('\n', inbuf, sizeof(inbuf)-1);
 
-  client.print("{\"path\":\""); client.print(pathCsv); client.print("\",\"points\":[");
   bool first = true;
   int idx = 0;
 
   while (f.available()) {
-    String line = f.readStringUntil('\n');
-    if (line.length() < 10) continue;
+    int n = f.readBytesUntil('\n', inbuf, sizeof(inbuf)-1);
+    if (n < 10) {
+      continue;
+    }
+    inbuf[n] = 0;
+    if (n > 0 && inbuf[n-1] == '\r')
+      inbuf[n-1] = 0;
 
-    idx++;
-
-    float ti,hi,to,ho;
-    int fan,dehum;
-    float dummy;
     // parse using c-string
     float ti2, hi2, to2, ho2;
     int fan2, dehum2;
     // (use a small helper with sscanf on line.c_str())
     int y,mo,da,hh,mm,ss,nan;
-    //Serial.print("Process line: ");
-    //Serial.println(line.c_str());
-    /*int n = sscanf(line.c_str(),
-      "%d,%d,%d,%d,%d,%d,%f,%f,%f,%f,%d,%d,%d",
-      &y,&mo,&da,&hh,&mm,&ss,
-      &ti2,&hi2,&to2,&ho2,&fan2,&dehum2,&nan
-    );*/
-    if (!parseCsv13(line.c_str(), y,mo,da,hh,mm,ss, ti2,hi2,to2,ho2, fan2,dehum2,nan)) {
+
+    if (!parseCsv13(inbuf, y,mo,da,hh,mm,ss, ti2,hi2,to2,ho2, fan2,dehum2,nan)) {
       continue;
     }
     //Serial.println("ok");
 
-    if (!first) client.print(",");
+    if (m < 2 + (8 + 1) * 7 + 10 ) {
+      // May not fit, so write out buffer so far
+      client.write((uint8_t*)outbuf, p - outbuf);
+      p = outbuf;
+      m = sizeof(outbuf)-1;
+    }
+
+    if (!first) {
+      *p++ = ',';
+      m--;
+    }
     first = false;
 
     // pack time as minutes since midnight (tiny) + values
     int tmin = hh*60 + mm;
-    client.print("["); client.print(tmin); client.print(",");
-    client.print(ti2,1); client.print(",");
-    client.print(hi2,0); client.print(",");
-    client.print(to2,1); client.print(",");
-    client.print(ho2,0); client.print(",");
-    client.print(fan2); client.print(",");
-    client.print(dehum2);
-    client.print("]");
+    n = snprintf(p, m, "[%d,%.2f,%.2f,%.2f,%.2f,%d,%d]",
+      tmin, ti2, hi2, to2, ho2, fan2, dehum2);
+    p += n;
+    m -= n;
+
+    idx ++;
+    if (maxPoints > 0 && idx >= maxPoints) {
+      break;
+    }
   }
 
-  client.print("]}");
-  client.println();
   f.close();
+
+  n = snprintf(p, m, "]}\r\n");
+  p += n;
+  client.write((uint8_t*)outbuf, p - outbuf);
 }
 
 static void handle_web_server()
