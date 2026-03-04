@@ -44,6 +44,8 @@
 
 <script>
 const chartFont = "24px " + getComputedStyle(document.body).fontFamily;
+const axisFont = "18px " + getComputedStyle(document.body).fontFamily;
+
     const $=id=>document.getElementById(id);
     function set(id,t){const e=$(id); if(e) e.textContent=t;}
     function setState(id, label, isOn, isForced){
@@ -145,6 +147,7 @@ loadDir("/");
 </div>
 
 <script>
+const axisColor = "rgba(232,236,255,0.65)";
 function dewPointC(tC, rh) {
   // Magnus formula; good enough for this UI
   const a = 17.625, b = 243.04;
@@ -164,19 +167,21 @@ function bounds(series) {
   return {xmin,xmax,ymin,ymax};
 }
 
-function drawAxes(g, W, H, pad, xmin, xmax, ymin, ymax, title) {
+function drawAxes(g, W, H, padXleft, padXright, padYtop, padYbot, xmin, xmax, ymin, ymax, title) {
   g.clearRect(0,0,W,H);
   g.strokeStyle = "white";
-  g.fillStyle = "white";
+  g.fillStyle = axisColor;
   g.font = chartFont;
-  g.fillText(title, 10, 24);
+  g.fillText(title, 30, padYtop-20);
 
   // plot box
-  g.strokeRect(pad, pad, W-2*pad, H-2*pad);
+  g.strokeRect(padXleft, padYtop, W-padXleft-padXright, H-padYtop-padYbot);
 
   // y labels (min/max)
-  g.fillText(ymax.toFixed(1), 10, pad+10);
-  g.fillText(ymin.toFixed(1), 10, H-pad);
+  g.font = axisFont;
+  g.fillStyle = axisColor;
+  g.fillText(ymax.toFixed(1), 30, padYtop+10);
+  g.fillText(ymin.toFixed(1), 30, H-padYbot);
 }
 
 function drawLegendRow(g, W, y, items){
@@ -227,17 +232,21 @@ function drawLegendRow(g, W, y, items){
 function drawLines(canvas, title, seriesList) {
   const g = canvas.getContext("2d");
   const W = canvas.width, H = canvas.height;
-  const pad = 35;
+  // const pad = 35;
+  const padXleft = 75;
+  const padXright = 28;
+  const padYtop = 70;
+  const padYbot = 40;
 
   // global bounds across all series
   let all = [];
   for (const s of seriesList) all = all.concat(s.data);
   const {xmin,xmax,ymin,ymax} = bounds(all);
 
-  const sx = x => pad + (x-xmin)*(W-2*pad)/(xmax-xmin);
-  const sy = y => H-pad - (y-ymin)*(H-2*pad)/(ymax-ymin);
+  const sx = x => padXleft + (x-xmin)*(W-padXleft-padXright)/(xmax-xmin);
+  const sy = y => H-padYbot - (y-ymin)*(H-padYtop-padYbot)/(ymax-ymin);
 
-  drawAxes(g, W, H, pad, xmin, xmax, ymin, ymax, title);
+  drawAxes(g, W, H, padXleft, padXright, padYtop, padYbot, xmin, xmax, ymin, ymax, title);
 
   for (const s of seriesList) {
 	g.strokeStyle = s.color || "white";
@@ -257,38 +266,48 @@ function drawLines(canvas, title, seriesList) {
     return String(h).padStart(2,'0')+":"+String(m).padStart(2,'0');
   }
 
-  drawLegendRow(g, W, 24, seriesList);
+  drawLegendRow(g, W, padYtop-20, seriesList);
 
-  g.fillStyle = "white";
-  g.font = chartFont;
-  g.fillText(fmt(Math.round(xmin)), pad, H-8);
-  g.fillText(fmt(Math.round(xmax)), W-pad-40, H-8);
+  g.fillStyle = axisColor;
+  g.font = axisFont;
+  g.fillText(fmt(Math.round(xmin)), padXleft, H-10);
+  g.fillText(fmt(Math.round(xmax)), W-padXright-40, H-10);
 }
 
 function drawOnOff(canvas, title, pts) {
   // pts: {x, fan, dehum}
   const g = canvas.getContext("2d");
   const W = canvas.width, H = canvas.height;
-  const pad = 28;
+  const padXleft = 75;
+  const padXright = 28;
+  const padYtop = 70;
+  const padYbot = 40;
 
   let xmin=Infinity, xmax=-Infinity;
   for (const p of pts) { xmin=Math.min(xmin,p.x); xmax=Math.max(xmax,p.x); }
   if (!(xmax>xmin)) { xmin=0; xmax=1; }
 
-  const sx = x => pad + (x-xmin)*(W-2*pad)/(xmax-xmin);
+  const sx = x => padXleft + (x-xmin)*(W-padXleft-padXright)/(xmax-xmin);
   g.strokeStyle = "white";
 
   g.clearRect(0,0,W,H);
   g.strokeStyle = "white";
-  g.fillStyle = "white";
+  g.fillStyle = axisColor;
   g.font = chartFont;
-  g.fillText(title, 10, 24);
-  g.strokeRect(pad, pad, W-2*pad, H-2*pad);
+  g.fillText(title, 30, padYtop-20);
+  g.strokeRect(padXleft, padYtop, W-padXleft-padXright, H-padYtop-padYbot);
 
   // Two horizontal lanes
-  const laneH = (H-2*pad)/2;
-  const fanY0 = pad;
-  const dehY0 = pad + laneH;
+  const laneH = (H-padYtop-padYbot)/2;
+  const fanY0 = padYtop;
+  const dehY0 = padYtop + laneH;
+
+  // y labels (min/max)
+  g.font = axisFont;
+  g.fillStyle = axisColor;
+  const v = (laneH-12)/2;
+  g.fillText("FAN", 30, fanY0+10+v);
+  g.fillText("DEH.", 30, dehY0+10+v);
 
   // Draw as step-rects between sample times
   for (let i=0; i<pts.length-1; i++) {
@@ -309,12 +328,12 @@ function drawOnOff(canvas, title, pts) {
     return String(h).padStart(2,'0')+":"+String(m).padStart(2,'0');
   }
 
-  g.fillStyle = "white";
-  g.font = chartFont;
-  g.fillText(fmt(Math.round(xmin)), pad, H-8);
-  g.fillText(fmt(Math.round(xmax)), W-pad-40, H-8);
+  g.fillStyle = axisColor;
+  g.font = axisFont;
+  g.fillText(fmt(Math.round(xmin)), padXleft, H-10);
+  g.fillText(fmt(Math.round(xmax)), W-padXright-40, H-10);
 
-  drawLegendRow(g, W, 24, [
+  drawLegendRow(g, W, padYtop-20, [
 	  {label:"Fan", color:"#4caf50"},
 	  {label:"Dehum", color:"#ff7043"},
 	 ]);
@@ -359,18 +378,18 @@ async function loadCharts() {
   const c3 = document.getElementById("c3");
   [ c0,c1,c2,c3 ].forEach(fitCanvasToCSS);
 
-  drawOnOff(c0, "Relays on/off", onoff);
-	drawLines(c1, "Temperature (°C)", [
+  drawOnOff(c0, "RELAYS ON/OFF", onoff);
+	drawLines(c1, "TEMPERATURE (°C)", [
   {label:"Inside",  data:tIn,  color:"#4fc3f7"},   // blue
   {label:"Outside", data:tOut, color:"#ffb74d"},   // orange
 ]);
 
-	drawLines(c2, "Humidity (%)", [
+	drawLines(c2, "HUMIDITY (%)", [
   {label:"Inside",  data:hIn,  color:"#81c784"},   // green
   {label:"Outside", data:hOut, color:"#ba68c8"},   // purple
 ]);
 
-	drawLines(c3, "Dew point (°C)", [
+	drawLines(c3, "DEW POINT (°C)", [
   {label:"Inside",  data:dIn,  color:"#26c6da"},
   {label:"Outside", data:dOut, color:"#ef5350"},
 ]);
