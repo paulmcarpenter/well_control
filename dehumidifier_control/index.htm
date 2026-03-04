@@ -178,6 +178,51 @@ function drawAxes(g, W, H, pad, xmin, xmax, ymin, ymax, title) {
   g.fillText(ymin.toFixed(1), 10, H-pad);
 }
 
+function drawLegendRow(g, W, y, items){
+  g.font = "12px sans-serif";
+  const markerW = 18;
+  const gap = 10;
+
+  // Measure total needed space
+  let totalNeed = 25;
+  for (const it of items) {
+    const label = it.label || "";
+    if (!label) continue;
+
+    // measure label width
+    g.fillStyle = "white";
+    const tw = g.measureText(label).width;
+	totalNeed += markerW + 6 + tw + gap;
+  }
+
+  let x = W - totalNeed;
+
+  for (const it of items){
+    const label = it.label || "";
+    if (!label) continue;
+
+    // measure label width
+    g.fillStyle = "white";
+    const tw = g.measureText(label).width;
+
+    const need = markerW + 6 + tw + gap;
+
+    // marker
+    g.strokeStyle = it.color || "white";
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(x, y-4);
+    g.lineTo(x + markerW, y-4);
+    g.stroke();
+
+    // text
+    g.fillStyle = it.color || "white";
+    g.fillText(label, x + markerW + 6, y);
+
+    x += need;
+  }
+}
+
 function drawLines(canvas, title, seriesList) {
   const g = canvas.getContext("2d");
   const W = canvas.width, H = canvas.height;
@@ -203,21 +248,6 @@ function drawLines(canvas, title, seriesList) {
       if (first) { g.moveTo(X,Y); first=false; } else g.lineTo(X,Y);
     }
     g.stroke(); // default color (you said you don't care about colors here)
-	  if (s.label) {
-		  const y = 14 + 14*seriesList.indexOf(s);
-
-		  // colored line marker
-		  g.strokeStyle = s.color || "white";
-		  g.lineWidth = 3;
-		  g.beginPath();
-		  g.moveTo(W-150, y-4);
-		  g.lineTo(W-130, y-4);
-		  g.stroke();
-
-		  // label text
-		  g.fillStyle = s.color || "white";
-		  g.fillText(s.label, W-125, y);
-		}
   }
 
   // x labels: show start/end as HH:MM
@@ -225,6 +255,9 @@ function drawLines(canvas, title, seriesList) {
     const h = Math.floor(tmin/60), m = tmin%60;
     return String(h).padStart(2,'0')+":"+String(m).padStart(2,'0');
   }
+
+  const Wcss = canvas.getBoundingClientRect().width;
+  drawLegendRow(g, Wcss, 14, seriesList);
 
   g.fillStyle = "white";
   g.font = "12px sans-serif";
@@ -281,6 +314,12 @@ function drawOnOff(canvas, title, pts) {
   g.font = "12px sans-serif";
   g.fillText(fmt(Math.round(xmin)), pad, H-8);
   g.fillText(fmt(Math.round(xmax)), W-pad-40, H-8);
+
+  const Wcss = canvas.getBoundingClientRect().width;
+  drawLegendRow(g, Wcss, 14, [
+	  {label:"Fan", color:"#4caf50"},
+	  {label:"Dehum", color:"#ff7043"},
+	 ]);
 }
 
 async function loadCharts() {
