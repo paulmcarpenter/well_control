@@ -1320,50 +1320,43 @@ static void handle_delete(WiFiClient& client, const String& body) {
 
 static void show_config(WiFiClient client)
 {
-  client.println("HTTP/1.1 200 OK");
-  client.println("Content-type:text/html; charset=utf-8");
-  client.println("Cache-Control: no-cache");
-  client.println("Connection: close");
-  client.println();
-
   // --- Page head (uses shared SD CSS) ---
   client.println(
+    "HTTP/1.1 200 OK\r\n"
+    "Content-type:text/html; charset=utf-8\r\n"
+    "Cache-Control: no-cache\r\n"
+    "Connection: close\r\n"
+    "\r\n"
     "<!doctype html><html><head>"
     "<meta name='viewport' content='width=device-width, initial-scale=1'>"
     "<link rel='stylesheet' href='/app.css'>"
     "<title>Config</title>"
     "</head><body>"
-  );
-
-  client.println("<div class='wrap'>");
-  client.println("<div class='top'>"
-                 "<div class='title'>Config</div>"
-                 "<div class='time'><a href='/'>Back</a></div>"
-                 "</div>");
-
-  client.println("<form method='POST' action='/save'>");
+    "<div class='wrap'>"
+    "<div class='top'>"
+    "<div class='title'>Config</div>"
+    "<div class='time'><a href='/'>Back</a></div>"
+    "</div>"
+    "<form method='POST' action='/save'>");
 
   auto row = [&](int idx) {
-    client.println("<div class='row' style='margin-top:12px;align-items=center'>");
-    // client.print("<div class='k'>"); client.print(configLabels[idx].longDesc); client.println("</div>");
-    client.print("<div class='sub' style='flex:1'>");
-    client.print(configLabels[idx].longDesc);
-    client.print(" (");
-    client.print(configLabels[idx].minval);
-    client.print("…");
-    client.print(configLabels[idx].maxval);
-    client.println(")</div>");
-    client.print("<div style='margin-top:1px'>"
-                 "<input type='number' inputmode='numeric' style='width:110px' name='");
-    client.print(configLabels[idx].label);
-    client.print("' min='");
-    client.print(configLabels[idx].minval);
-    client.print("' max='");
-    client.print(configLabels[idx].maxval);
-    client.print("' value='");
-    client.print(*configLabels[idx].valptr);
-    client.println("'></div>");
-    client.println("</div>");
+   char b[400];
+    int n = snprintf(
+      b, sizeof(b),
+      "<div class='row' style='margin-top:12px;align-items:center'>"
+        "<div class='sub' style='flex:1'>%s (%d…%d)</div>"
+        "<div style='margin-top:1px'>"
+          "<input type='number' inputmode='numeric' style='width:110px' name='%s' min='%d' max='%d' value='%d'>"
+        "</div>"
+      "</div>\n",
+      configLabels[idx].longDesc,
+      configLabels[idx].minval, configLabels[idx].maxval,
+      configLabels[idx].label,
+      configLabels[idx].minval, configLabels[idx].maxval,
+      *configLabels[idx].valptr
+    );
+    if (n > 0)
+      client.write((const uint8_t*)b, (size_t)n);
   };
 
   // --- Sections (by current configLabels order) ---
@@ -1403,10 +1396,9 @@ static void show_config(WiFiClient client)
   client.println("<div class='row' style='margin-top:14px'>"
                  "<button class='btn' type='submit'>Save</button>"
                  "<a class='btn' href='/'>Cancel</a>"
-                 "</div>");
-
-  client.println("</form>");
-  client.println("</div></body></html>");
+                 "</div>"
+                 "</form>"
+                  "</div></body></html>");
   client.println();
 }
 
