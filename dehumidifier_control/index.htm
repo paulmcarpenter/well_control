@@ -257,8 +257,7 @@ function drawLines(canvas, title, seriesList) {
     return String(h).padStart(2,'0')+":"+String(m).padStart(2,'0');
   }
 
-  const Wcss = canvas.getBoundingClientRect().width;
-  drawLegendRow(g, Wcss, 24, seriesList);
+  drawLegendRow(g, W, 24, seriesList);
 
   g.fillStyle = "white";
   g.font = chartFont;
@@ -316,8 +315,7 @@ function drawOnOff(canvas, title, pts) {
   g.fillText(fmt(Math.round(xmin)), pad, H-8);
   g.fillText(fmt(Math.round(xmax)), W-pad-40, H-8);
 
-  const Wcss = canvas.getBoundingClientRect().width;
-  drawLegendRow(g, Wcss, 24, [
+  drawLegendRow(g, W, 24, [
 	  {label:"Fan", color:"#4caf50"},
 	  {label:"Dehum", color:"#ff7043"},
 	 ]);
