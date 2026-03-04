@@ -30,6 +30,7 @@ input[type=number]:focus{border-color:rgba(183,198,255,.55);box-shadow:0 0 0 3px
   display:grid;
   gap:10px;
   grid-template-columns: 1fr;          /* default: phone = stacked */
+  margin-top:14px;
 }
 
 .charts2x2 canvas{
