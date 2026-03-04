@@ -1402,12 +1402,13 @@ static void show_config(WiFiClient client)
   client.println();
 }
 
-static const char* getContentType(const char *name)
+static const char* getContentType(const char *name, bool &cacheable)
 {
   const char *ext = strrchr(name, '.');
   if (!ext) return "application/octet-stream";
 
   ext++; // skip the dot
+  cacheable = true; // Default  cacheable
 
   if (strcasecmp(ext, "html") == 0 || strcasecmp(ext, "htm") == 0)
     return "text/html; charset=utf-8";
@@ -1418,6 +1419,7 @@ static const char* getContentType(const char *name)
   if (strcasecmp(ext, "json") == 0)
     return "application/json";
   if (strcasecmp(ext, "csv") == 0)
+    cacheable = false; // generated dynamically: not cacheable
     return "text/plain"; // Not "text/csv" to see in browser rather than downloading
   if (strcasecmp(ext, "txt") == 0)
     return "text/plain";
@@ -1466,9 +1468,15 @@ static void show_file(WiFiClient client, const char *name)
       } else {
         // Normal file
         client.println("HTTP/1.1 200 OK");
-        const char *ctype = getContentType(name);
+        bool cacheable;
+        const char *ctype = getContentType(name, cacheable);
         client.print("Content-Type: ");
         client.println(ctype);
+        if (cacheable) {
+          client.println("Cache-Control: public, max-age=86400, immutable");
+        } else {
+          client.println("Cache-Control: no-cache");
+        }
         client.println("Connection: close");
         client.println();
         while (file.available())
