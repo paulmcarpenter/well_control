@@ -1320,33 +1320,94 @@ static void handle_delete(WiFiClient& client, const String& body) {
 
 static void show_config(WiFiClient client)
 {
-    client.println("HTTP/1.1 200 OK");
-    client.println("Content-type:text/html");
-    client.println("Connection: close");
-    client.println();
-    
-    client.println("<html><body>");
-    client.println("<form method='POST' action='/save'>");
+  client.println("HTTP/1.1 200 OK");
+  client.println("Content-type:text/html; charset=utf-8");
+  client.println("Cache-Control: no-cache");
+  client.println("Connection: close");
+  client.println();
 
-    for(int i=0; i<NUM_CONFIG_LABELS; i++) {
-      client.print("<label>");
-      client.print(configLabels[i].longDesc);
-      client.print("</label><br>\r\n<input name='");
-      client.print(configLabels[i].label);
-      client.print("' type='number' min='");
-      client.print(configLabels[i].minval);
-      client.print("' max='");
-      client.print(configLabels[i].maxval);
-      client.print("' value='");
-      client.print(*configLabels[i].valptr);
-      client.println("'><br>");
-    }
-    client.println("<input type='submit' value='Submit'>");
-    client.println("</form>");
-    client.println("</body></html>");
+  // --- Page head (uses shared SD CSS) ---
+  client.println(
+    "<!doctype html><html><head>"
+    "<meta name='viewport' content='width=device-width, initial-scale=1'>"
+    "<link rel='stylesheet' href='/app.css'>"
+    "<title>Config</title>"
+    "</head><body>"
+  );
 
-    // The HTTP response ends with another blank line:
-    client.println();
+  client.println("<div class='wrap'>");
+  client.println("<div class='top'>"
+                 "<div class='title'>Config</div>"
+                 "<div class='time'><a href='/'>Back</a></div>"
+                 "</div>");
+
+  client.println("<form method='POST' action='/save'>");
+
+  auto row = [&](int idx) {
+    client.println("<div class='row' style='margin-top:12px;align-items=center'>");
+    // client.print("<div class='k'>"); client.print(configLabels[idx].longDesc); client.println("</div>");
+    client.print("<div class='sub' style='flex:1'>");
+    client.print(configLabels[idx].longDesc);
+    client.print(" (");
+    client.print(configLabels[idx].minval);
+    client.print("…");
+    client.print(configLabels[idx].maxval);
+    client.println(")</div>");
+    client.print("<div style='margin-top:1px'>"
+                 "<input type='number' inputmode='numeric' style='width:110px' name='");
+    client.print(configLabels[idx].label);
+    client.print("' min='");
+    client.print(configLabels[idx].minval);
+    client.print("' max='");
+    client.print(configLabels[idx].maxval);
+    client.print("' value='");
+    client.print(*configLabels[idx].valptr);
+    client.println("'></div>");
+    client.println("</div>");
+  };
+
+  // --- Sections (by current configLabels order) ---
+  client.println("<div class='card' style='margin-top:14px'>"
+                 "<div class='k'>Humidity targets</div>");
+  row(2); // humidityTargetFanOn
+  row(3); // humidityTargetFanOff
+  row(4); // humidityTargetDehumidifierOn
+  row(5); // humidityTargetDehumidifierOff
+  client.println("</div>");
+
+  client.println("<div class='card' style='margin-top:14px'>"
+                 "<div class='k'>Dew-point logic</div>");
+  row(11); // fanOnlyDewPointDeltaX10
+  row(12); // fanAssistDewPointDeltaX10
+  client.println("</div>");
+
+  client.println("<div class='card' style='margin-top:14px'>"
+                 "<div class='k'>Timing</div>");
+  row(6); // minTimeOn
+  row(7); // minTimeOff
+  row(9); // loggingInterval
+  client.println("</div>");
+
+  client.println("<div class='card' style='margin-top:14px'>"
+                 "<div class='k'>WiFi</div>");
+  row(8); // wifiTurnOff
+  row(0); // lightThresholdOn
+  row(1); // lightThresholdOff
+  client.println("</div>");
+
+  client.println("<div class='card' style='margin-top:14px'>"
+                 "<div class='k'>Timekeeping</div>");
+  row(10); // rtcScalePPM
+  client.println("</div>");
+  // --- Actions ---
+  client.println("<div class='row' style='margin-top:14px'>"
+                 "<button class='btn' type='submit'>Save</button>"
+                 "<a class='btn' href='/'>Cancel</a>"
+                 "</div>");
+
+  client.println("</form>");
+  client.println("</div></body></html>");
+  client.println();
 }
 
 static const char* getContentType(const char *name)

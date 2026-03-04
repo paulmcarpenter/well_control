@@ -23,3 +23,6 @@ background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);}
 .forced{outline:2px solid #ffcc00; box-shadow:0 0 10px rgba(255,204,0,.6);}
 .badge{margin-left:8px; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:800;}
 .badgeForced{background:rgba(255,204,0,.18); border:1px solid rgba(255,204,0,.55); color:#ffd24a;}
+label{display:block;font-size:13px;opacity:.9;margin-bottom:6px;}
+input[type=number]{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.14);background:rgba(0,0,0,.18);color:#e8ecff;outline:none;}
+input[type=number]:focus{border-color:rgba(183,198,255,.55);box-shadow:0 0 0 3px rgba(183,198,255,.14);}
