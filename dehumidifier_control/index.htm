@@ -274,6 +274,30 @@ function drawLines(canvas, title, seriesList) {
   g.fillText(fmt(Math.round(xmax)), W-padXright-40, H-10);
 }
 
+function computeOnPct(pts){
+  // pts: [{x:tMin, fan:bool, dehum:bool}, ...] sorted by x (minutes)
+  // Compute time-weighted duty cycle across the span.
+  if (!pts || pts.length < 2) return {fanPct:0, dehumPct:0};
+
+  let fanOn = 0, dehumOn = 0, total = 0;
+
+  for (let i = 0; i < pts.length - 1; i++){
+    const a = pts[i], b = pts[i+1];
+    const dt = (b.x - a.x);
+    if (!isFinite(dt) || dt <= 0) continue;
+
+    total += dt;
+    if (a.fan)   fanOn   += dt;
+    if (a.dehum) dehumOn += dt;
+  }
+
+  if (total <= 0) return {fanPct:0, dehumPct:0};
+  return {
+    fanPct:   100 * fanOn / total,
+    dehumPct: 100 * dehumOn / total,
+  };
+}
+
 function drawOnOff(canvas, title, pts) {
   // pts: {x, fan, dehum}
   const g = canvas.getContext("2d");
@@ -333,9 +357,10 @@ function drawOnOff(canvas, title, pts) {
   g.fillText(fmt(Math.round(xmin)), padXleft, H-10);
   g.fillText(fmt(Math.round(xmax)), W-padXright-40, H-10);
 
+  const pct = computeOnPct(pts);
   drawLegendRow(g, W, padYtop-20, [
-	  {label:"Fan", color:"#4caf50"},
-	  {label:"Dehum", color:"#ff7043"},
+      {label:`Fan ${pct.fanPct.toFixed(1)}%`,   color:"#4caf50"},
+      {label:`Dehum ${pct.dehumPct.toFixed(1)}%`, color:"#ff7043"},
 	 ]);
 }
 
