@@ -17,7 +17,7 @@
 #include "matrix_display.h"
 #include "dst.h"
 
-#define ALLOW_DELETE_VIA_WEB
+// #define ALLOW_DELETE_VIA_WEB     // POST /delete?file will delete from SD
 
 BH1750 lightMeter;
 
