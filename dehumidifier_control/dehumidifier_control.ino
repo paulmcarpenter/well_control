@@ -1565,91 +1565,103 @@ static void handle_web_server()
   Serial.println("new client");           // print a message out the serial port
 
   unsigned long start = millis();
-  String currentLine = "";                // make a String to hold incoming data from the client
+  
   bool done = false;
-  while (!done && client.connected() && (millis() - start) < 1000) {
-      while (client.available()) { 
-        char c = client.read();             // read a byte, then
-        // Serial.write(c);                    // print it out to the serial monitor
-        if (c == '\n') {                    // if the byte is a newline character
-          // if the current line is blank, you got two newline characters in a row.
-          // that's the end of the client HTTP request, so send a response:
-          if (currentLine.length() == 0) {
-            done = true;
-            break;
-          } else {    // if you got a newline, then clear currentLine:
-            if (currentLine.startsWith("GET /")) {
-              char filename[256];
-              const char *p = currentLine.c_str() + 5;
-              char *q = filename;
-              while (*p != ' ' && *p != 0) {
-                *q++ = *p++;
-              }
-              *q = 0;
-              if (filename[0] == 0) {
-                Serial.println("Show index.html");
-                show_file(client, "index.htm");
-              } else if (strncmp(filename, "status.json", 11) == 0) {
-                show_status_json(client);
-              } else if (strncmp(filename, "list.json", 9) == 0) {
-                // extract ?dir=...
-                const char *q = strchr(filename, '?');
-                String dir = "/";
-                if (q) {
-                  // very small query parser: look for "dir="
-                  const char *p = strstr(q, "dir=");
-                  if (p) {
-                    p += 4;
-                    dir = "";
-                    while (*p && *p != '&') {
-                      char c = *p++;
-                      // minimal URL decode for %2F and %20 etc
-                      if (c == '+') c = ' ';
-                      if (c == '%' && isxdigit((unsigned char)p[0]) && isxdigit((unsigned char)p[1])) {
-                        auto hex = [](char x)->int {
-                          if (x>='0'&&x<='9') return x-'0';
-                          if (x>='a'&&x<='f') return 10+x-'a';
-                          if (x>='A'&&x<='F') return 10+x-'A';
-                          return 0;
-                        };
-                        c = (char)((hex(p[0])<<4) | hex(p[1]));
-                        p += 2;
-                      }
-                      dir += c;
-                    }
-                  }
-                }
-                show_list_json(client, dir.c_str());
-              } else if (strcmp(filename, "config.html") == 0) {
-                Serial.println("Show config");
-                show_config(client);
-              } else {
-                Serial.print("Show file:");
-                Serial.println(filename);
-                show_file(client, filename);
-              }
-            } else if (currentLine.startsWith("POST ")) {
-              int sp1 = currentLine.indexOf(' ');
-              int sp2 = currentLine.indexOf(' ', sp1 + 1);
-              String path = currentLine.substring(sp1 + 1, sp2);
 
-              if (path.startsWith("/upload")) {
-                handle_upload(client, path, currentLine);
-              } else if (path == "/save") {
-                setConfig = true;
-              } else if (path.startsWith("/delete")) {
-                doDelete = true;
-              } else {
-                send_404(client);
-              }
-            }
-            currentLine = "";
-          }
-        } else if (c != '\r') {  // if you got anything else but a carriage return character,
-          currentLine += c;      // add it to the end of the currentLine
+  String currentLine = "";                // make a String to hold incoming data from the client
+  while (!done && client.connected() && (millis() - start) < 1000) {
+
+    currentLine = "";                // make a String to hold incoming data from the client
+    // Read a line
+    bool doneLine = false;
+    while (!doneLine && client.connected() && (millis()-start) < 1000) {
+      bool available;
+      while (available = client.available()) {
+        char c = client.read();             // read a byte, then
+        if (c == '\n') {
+          doneLine = true;
+          break;
+        } else if (c != '\r') {
+          currentLine += c;
         }
       }
-      delay(1);
+      if (!available) {
+        delay(1);
+      }
+    }
+
+    // Finish on an empty line
+    if (currentLine.length() == 0) {
+      done = true;
+      break;
+    }
+
+    // Process the line
+    if (currentLine.startsWith("GET /")) {
+      char filename[256];
+      const char *p = currentLine.c_str() + 5;
+      char *q = filename;
+      while (*p != ' ' && *p != 0) {
+        *q++ = *p++;
+      }
+      *q = 0;
+      if (filename[0] == 0) {
+        Serial.println("Show index.html");
+        show_file(client, "index.htm");
+      } else if (strncmp(filename, "status.json", 11) == 0) {
+        show_status_json(client);
+      } else if (strncmp(filename, "list.json", 9) == 0) {
+        // extract ?dir=...
+        const char *q = strchr(filename, '?');
+        String dir = "/";
+        if (q) {
+          // very small query parser: look for "dir="
+          const char *p = strstr(q, "dir=");
+          if (p) {
+            p += 4;
+            dir = "";
+            while (*p && *p != '&') {
+              char c = *p++;
+              // minimal URL decode for %2F and %20 etc
+              if (c == '+') c = ' ';
+              if (c == '%' && isxdigit((unsigned char)p[0]) && isxdigit((unsigned char)p[1])) {
+                auto hex = [](char x)->int {
+                  if (x>='0'&&x<='9') return x-'0';
+                  if (x>='a'&&x<='f') return 10+x-'a';
+                  if (x>='A'&&x<='F') return 10+x-'A';
+                  return 0;
+                };
+                c = (char)((hex(p[0])<<4) | hex(p[1]));
+                p += 2;
+              }
+              dir += c;
+            }
+          }
+        }
+        show_list_json(client, dir.c_str());
+      } else if (strcmp(filename, "config.html") == 0) {
+        Serial.println("Show config");
+        show_config(client);
+      } else {
+        Serial.print("Show file:");
+        Serial.println(filename);
+        show_file(client, filename);
+      }
+    } else if (currentLine.startsWith("POST ")) {
+      int sp1 = currentLine.indexOf(' ');
+      int sp2 = currentLine.indexOf(' ', sp1 + 1);
+      String path = currentLine.substring(sp1 + 1, sp2);
+
+      if (path.startsWith("/upload")) {
+        handle_upload(client, path, currentLine);
+      } else if (path == "/save") {
+        setConfig = true;
+      } else if (path.startsWith("/delete")) {
+        doDelete = true;
+      } else {
+        send_404(client);
+      }
+    }
   }
 
   if (setConfig || doDelete) {
