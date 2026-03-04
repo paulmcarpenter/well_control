@@ -1706,9 +1706,15 @@ static inline bool update_state()
 
       if (on_dehumidifier != dehumidifierShouldBeOn ||
           on_fan != fanShouldBeOn) {
+
+          if (fanShouldBeOn > on_fan || dehumidifierShouldBeOn > on_dehumidifier) {
+            next_update_state = millis() + 1000 * cfg.minTimeOn;
+          } else {
+            next_update_state = millis() + 1000 * cfg.minTimeOff;
+          }
+
           on_dehumidifier = dehumidifierShouldBeOn;
           on_fan = fanShouldBeOn;
-          next_update_state = millis() + 1000 * cfg.minTimeOff;
           return true; /* update the screen */
       }
       return false; /* didn't update the screen */
