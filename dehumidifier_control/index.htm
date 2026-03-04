@@ -43,6 +43,7 @@
 </div>
 
 <script>
+const chartFont = "24px " + getComputedStyle(document.body).fontFamily;
     const $=id=>document.getElementById(id);
     function set(id,t){const e=$(id); if(e) e.textContent=t;}
     function setState(id, label, isOn, isForced){
@@ -167,8 +168,8 @@ function drawAxes(g, W, H, pad, xmin, xmax, ymin, ymax, title) {
   g.clearRect(0,0,W,H);
   g.strokeStyle = "white";
   g.fillStyle = "white";
-  g.font = "12px sans-serif";
-  g.fillText(title, 10, 14);
+  g.font = chartFont;
+  g.fillText(title, 10, 24);
 
   // plot box
   g.strokeRect(pad, pad, W-2*pad, H-2*pad);
@@ -179,7 +180,7 @@ function drawAxes(g, W, H, pad, xmin, xmax, ymin, ymax, title) {
 }
 
 function drawLegendRow(g, W, y, items){
-  g.font = "12px sans-serif";
+  g.font = chartFont;
   const markerW = 18;
   const gap = 10;
 
@@ -211,8 +212,8 @@ function drawLegendRow(g, W, y, items){
     g.strokeStyle = it.color || "white";
     g.lineWidth = 3;
     g.beginPath();
-    g.moveTo(x, y-4);
-    g.lineTo(x + markerW, y-4);
+    g.moveTo(x, y-8);
+    g.lineTo(x + markerW, y-8);
     g.stroke();
 
     // text
@@ -226,7 +227,7 @@ function drawLegendRow(g, W, y, items){
 function drawLines(canvas, title, seriesList) {
   const g = canvas.getContext("2d");
   const W = canvas.width, H = canvas.height;
-  const pad = 28;
+  const pad = 35;
 
   // global bounds across all series
   let all = [];
@@ -257,10 +258,10 @@ function drawLines(canvas, title, seriesList) {
   }
 
   const Wcss = canvas.getBoundingClientRect().width;
-  drawLegendRow(g, Wcss, 14, seriesList);
+  drawLegendRow(g, Wcss, 24, seriesList);
 
   g.fillStyle = "white";
-  g.font = "12px sans-serif";
+  g.font = chartFont;
   g.fillText(fmt(Math.round(xmin)), pad, H-8);
   g.fillText(fmt(Math.round(xmax)), W-pad-40, H-8);
 }
@@ -279,8 +280,8 @@ function drawOnOff(canvas, title, pts) {
   g.strokeStyle = "white";
 
   g.clearRect(0,0,W,H);
-  g.font = "12px sans-serif";
-  g.fillText(title, 10, 14);
+  g.font = chartFont;
+  g.fillText(title, 10, 24);
   g.strokeRect(pad, pad, W-2*pad, H-2*pad);
 
   // Two horizontal lanes
@@ -311,12 +312,12 @@ function drawOnOff(canvas, title, pts) {
   }
 
   g.fillStyle = "white";
-  g.font = "12px sans-serif";
+  g.font = chartFont;
   g.fillText(fmt(Math.round(xmin)), pad, H-8);
   g.fillText(fmt(Math.round(xmax)), W-pad-40, H-8);
 
   const Wcss = canvas.getBoundingClientRect().width;
-  drawLegendRow(g, Wcss, 14, [
+  drawLegendRow(g, Wcss, 24, [
 	  {label:"Fan", color:"#4caf50"},
 	  {label:"Dehum", color:"#ff7043"},
 	 ]);
