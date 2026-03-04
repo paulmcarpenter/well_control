@@ -892,7 +892,8 @@ const char *force_durations_str[NUM_FORCE_DURATIONS] = {
 };
 
 int force_duration_idx = 0;
-int force_num = 0;
+int force_num = 0;                // which force screen are we on
+uint32_t force_screen_timer = 0;  // return to normal screen after 1 minute
 
 static void update_force_screen()
 {
@@ -1669,6 +1670,8 @@ int button2 = 0;
 bool display_on = 1;
 int cc = 0;
 
+#define FORCE_SCREEN_TIME (1000 * 60) // One minute
+
 static inline bool handle_buttons()
 {
   bool pressed0 = !mcp.digitalRead(BUTTON0_PIN);
@@ -1690,6 +1693,7 @@ static inline bool handle_buttons()
   if (!force_num) {
     if (down0) {
       force_num = 1;
+      force_screen_timer = millis() + FORCE_SCREEN_TIME;
       if (force_duration_idx == NUM_FORCE_DURATIONS-1) {
         // Was previously cancel
         force_duration_idx = 1;
@@ -1701,6 +1705,7 @@ static inline bool handle_buttons()
       change_screen_state = 1;
     } else if (down1) {
       force_num = 2;
+      force_screen_timer = millis() + FORCE_SCREEN_TIME;
       if (force_duration_idx == NUM_FORCE_DURATIONS-1 or force_duration_idx == 0) {
         // Was previously cancel
         force_duration_idx = 1;
@@ -1722,6 +1727,7 @@ static inline bool handle_buttons()
           change_screen_state = 1;
       } else if (down1) {
           force_num = 2;
+          force_screen_timer = millis() + FORCE_SCREEN_TIME;
           change_screen_state = 1;
       } else if (down2) {
           if (force_duration_idx < NUM_FORCE_DURATIONS-1) {
@@ -1743,6 +1749,7 @@ static inline bool handle_buttons()
           change_screen_state = 1;
       } else if (down0) {
           force_num = 1;
+          force_screen_timer = millis() + FORCE_SCREEN_TIME;
           change_screen_state = 1;
       } else if (down2) {
           if (force_duration_idx < NUM_FORCE_DURATIONS-1) {
@@ -1763,6 +1770,16 @@ static inline bool handle_buttons()
   if (force_num == 2 && !force_dehumidifier && force_duration_idx == 0) {
       // Disable (0 secs): only if currently forced
       force_duration_idx = 1;
+  }
+
+  // Return to normal screen after 1 minute
+  if (force_num != 0) {
+     int32_t delta = (int32_t)(millis() - force_screen_timer);
+     if (delta >= 0) {
+      force_num = 0;
+      force_screen_timer = 0;
+      change_screen_state = 1;
+    }
   }
 
   button0 = pressed0;
