@@ -28,8 +28,8 @@
 <span class='pill' id='nan'>NaNs: —</span>
 <span class='pill' id='dewdelta'>Dew Δ: —</span>
 <span class='pill muted' id='net'>Update: —</span>
-  <span class="pill">Charts: <span id="chartFile">Today</span></span>
-  <a class="pill" id="todayBtn" href="#" onclick="setSelectedLog(null); return false;">⟳ Today</a>
+  <span class="pill">Charts: <span id="chartFile">Today ⟳</span></span>
+  <a class="pill" id="todayBtn" href="#" onclick="setSelectedLog(null); return false;">←  Today</a>
 </div>
 
 <script>
@@ -448,7 +448,7 @@ function setSelectedLog(path){
 	  if (path)
 		el.textContent = labelFromPath(path) + " 📈";
 	  else
-		el.textContent = "Today";
+		el.textContent = "Today ⟳";
 	}
 
 	updateTodayButton();
@@ -532,7 +532,11 @@ async function refreshCharts(){
 }
 
 refreshCharts();
-setInterval(refreshCharts, 5 * 60 * 1000);
+setInterval(() => {
+  if (selectedLogPath === null) {
+    refreshCharts();
+  }
+}, 5 * 60 * 1000);
 
 </script>
 
