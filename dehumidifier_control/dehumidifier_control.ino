@@ -1055,6 +1055,84 @@ static void send_500(WiFiClient &client, const char *msg) {
   client.println(msg);
 }
 
+static void json_escape(char *out, const char *s, int n) {
+  for (const char *p = s; *p; p++) {
+    n -= 2;
+    if (n < 1) {
+      break;
+    }
+    char c = *p;
+    switch (c) {
+      case '\\': *out++ = '\\'; *out++ = '\\'; break;
+      case '\"': *out++ = '\\'; *out++ = '"'; break;
+      case '\n': *out++ = '\\'; *out++ = 'n'; break;
+      case '\r': *out++ = '\\'; *out++ = 'r'; break;
+      case '\t': *out++ = '\\'; *out++ = 't'; break;
+      default:
+        if ((unsigned char)c < 32)
+          *out++ = ' ';
+        else 
+          *out++ = c;
+    }
+  }
+  *out = 0;
+}
+
+void show_config_json(WiFiClient &client) {
+  char hostname_escaped[64];
+  char description_escaped[96];
+  char buf[1024];
+
+  json_escape(description_escaped, cfg.description, sizeof(description_escaped));
+  json_escape(hostname_escaped, cfg.hostname, sizeof(hostname_escaped));
+
+  int n = snprintf(buf, sizeof(buf),
+      "HTTP/1.1 200 OK\r\n"
+      "Content-Type: application/json; charset=utf-8\r\n"
+      "Cache-Control: no-store\r\n"
+      "Connection: close\r\n"
+      "\r\n"
+      "{\"description\":\"%s\""
+      ",\"hostname\":\"%s\""
+      ",\"hasFan\":%s"
+      ",\"hasDehumidifier\":%s"
+      ",\"lightThresholdOn\":%d"
+      ",\"lightThresholdOff\":%d"
+      ",\"humidityTargetFanOn\":%d"
+      ",\"humidityTargetFanOff\":%d"
+      ",\"humidityTargetDehumidifierOn\":%d"
+      ",\"humidityTargetDehumidifierOff\":%d"
+      ",\"minTimeOn\":%d"
+      ",\"minTimeOff\":%d"
+      ",\"wifiTurnOff\":%d"
+      ",\"loggingInterval\":%d"
+      ",\"rtcScalePPM\":%d"
+      ",\"fanOnlyDewPointDeltaX10\":%d"
+      ",\"fanAssistDewPointDeltaX10\":%d}\r\n",
+      description_escaped,
+      hostname_escaped,
+      cfg.hasFan ? "true" : "false",
+      cfg.hasDehumidifier ? "true" : "false",
+      cfg.lightThresholdOn,
+      cfg.lightThresholdOff,
+      cfg.humidityTargetFanOn,
+      cfg.humidityTargetFanOff,
+      cfg.humidityTargetDehumidifierOn,
+      cfg.humidityTargetDehumidifierOff,
+      cfg.minTimeOn,
+      cfg.minTimeOff,
+      cfg.wifiTurnOff,
+      cfg.loggingInterval,
+      cfg.rtcScalePPM,
+      cfg.fanOnlyDewPointDeltaX10,
+      cfg.fanAssistDewPointDeltaX10);
+
+  if (n >= (int)sizeof(buf))
+      n = sizeof(buf) - 1; // truncated
+  if (n > 0)
+      client.write((const uint8_t*)buf, (size_t)n);
+}
+
 static void show_status_json(WiFiClient client)
 {
   char buf[512];
@@ -1909,6 +1987,8 @@ static void handle_web_server()
       if (filename_only[0] == 0) {
         Serial.println("Show index.html");
         show_file(client, "index.htm");
+      } else if (strncmp(filename, "config.json", 11) == 0) {
+        show_config_json(client);
       } else if (strncmp(filename, "status.json", 11) == 0) {
         show_status_json(client);
       }  else if (strncmp(filename, "series.json", 11) == 0) {
