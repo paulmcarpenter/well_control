@@ -298,7 +298,7 @@ static void updateTimeRTC() {
   saveConfig();
 }
 
-static void error(const char *msgStr) {
+static void message(const char *msgStr) {
     Serial.println(msgStr);
 
     u8g2.setFont(u8g2_font_5x7_tf);
@@ -342,7 +342,12 @@ static void error(const char *msgStr) {
       c++;
     }
     u8g2.sendBuffer();
-    while (1) delay(100);
+}
+
+static void error(const char *msgStr)
+{
+  message(msgStr);
+  while (1) delay(100);
 }
 
 void setup() {
@@ -740,7 +745,7 @@ static void write_boot_log(const char *desc)
 {
     RTCTime currentTime = getCorrectedRTCTime(); 
     char buf[128];
-    sprintf(buf, "%s: %4d-%02-%02d at %02d:%02d:%02d",
+    sprintf(buf, "%s: %4d-%02d-%02d at %02d:%02d:%02d",
               desc,
               currentTime.getYear(),
               Month2int(currentTime.getMonth()),
@@ -2232,7 +2237,8 @@ void loop() {
         // Ten minutes of NaN => reboot board
 
         write_boot_log("AUTO-SHUTDOWN");
-        delay(1000);
+        message("Auto-shutdown after SHT-31 unresponsive for 10 mins");
+        delay(10000);
 
         // Can only reset the Renesas SoC, not the WiFi module
         // Turn off the WiFi for safety
