@@ -279,6 +279,7 @@ function drawLines(canvas, title, seriesList) {
 
   drawAxes(g, W, H, padXleft, padXright, padYtop, padYbot, xmin, xmax, ymin, ymax, title);
 
+  g.lineWidth = 1;
   for (const s of seriesList) {
 	g.strokeStyle = s.color || "white";
     g.beginPath();
