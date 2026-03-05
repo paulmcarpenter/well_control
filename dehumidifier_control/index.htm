@@ -138,11 +138,15 @@ async function loadDir(dir){
 		const isCSV = (e.name || "").toUpperCase().endsWith(".CSV");
 
 		  if (isCSV) {
+		    const isCurrent = (currentChartPath && e.path === currentChartPath);
+			const cls = "pill " + (isCurrent ? "selected on" : "off");  // use your existing on/off styling too
+			const tag = "📈";
+
 			html += `
-			  <div class="pill off" style="display:flex;justify-content:space-between;align-items:center">
+			  <div class="${cls}" style="display:flex;justify-content:space-between;align-items:center">
 				<a href="#" style="text-decoration:none;color:inherit;flex:1"
 				   onclick="setSelectedLog('${esc(e.path)}'); return false;">
-				   <span>📈 ${esc(e.name)}</span>
+				   <span>${tag} ${esc(e.name)}</span>
 				</a>
 				<a class="muted" href="${esc(e.path)}" style="margin-left:10px">open</a>
 			  </div>`;
@@ -524,6 +528,8 @@ async function loadCharts() {
 ]);
 
   currentChartPath = path;
+  const cwd = (document.getElementById('cwd')?.textContent) || "/";
+  loadDir(cwd);
 }
 
 let chartsUpdating = false;
