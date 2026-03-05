@@ -418,6 +418,11 @@ function fitCanvasToCSS(canvas){
 
 let selectedLogPath = null;
 
+// read ?log=/YYYY/MM/DD.CSV from URL on page load
+const u = new URL(window.location);
+const p = u.searchParams.get("log");
+if (p) selectedLogPath = p;
+
 function setSelectedLog(path){
   selectedLogPath = path;
 

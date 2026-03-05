@@ -1740,14 +1740,21 @@ static void handle_web_server()
 
     // Process the line
     if (strncmp(currentLine, "GET /", 5) == 0) {
-      char filename[256];
+      char filename_only[256];
+      char filename[256]; // with ? and everything afterwards
       const char *p = currentLine + 5;
-      char *q = filename;
+      char *q = filename_only;
+      char *r = filename;
+      while (*p != ' ' && *p != 0 && *p != '?') {
+        *q++ = *r++ = *p++;
+      }
       while (*p != ' ' && *p != 0) {
-        *q++ = *p++;
+        *r++ = *p++;
       }
       *q = 0;
-      if (filename[0] == 0) {
+      *r = 0;
+
+      if (filename_only[0] == 0) {
         Serial.println("Show index.html");
         show_file(client, "index.htm");
       } else if (strncmp(filename, "status.json", 11) == 0) {
@@ -1831,8 +1838,8 @@ static void handle_web_server()
         show_config(client);
       } else {
         Serial.print("Show file:");
-        Serial.println(filename);
-        show_file(client, filename);
+        Serial.println(filename_only);
+        show_file(client, filename_only);
       }
     } else if (strncmp(currentLine, "POST ", 5) == 0) {
       String line = currentLine;
