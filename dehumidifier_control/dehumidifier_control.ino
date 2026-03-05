@@ -888,13 +888,17 @@ static void update_icons(int include_menu)
       }
     }
 #endif
-    u8g2.drawBitmap(110, 2, 2, 16, on_fan ? icon_fan_on_16x16 : icon_fan_off_16x16);
-    if (force_fan) {
-      u8g2.drawLine(111, 19, 124,19);
+    if (cfg.hasFan) {
+      u8g2.drawBitmap(110, 2, 2, 16, on_fan ? icon_fan_on_16x16 : icon_fan_off_16x16);
+      if (force_fan) {
+        u8g2.drawLine(111, 19, 124,19);
+      }
     }
-    u8g2.drawBitmap(110, 25, 2, 16, on_dehumidifier ? icon_dehumidifier_on_16x16 : icon_dehumidifier_off_16x16);
-    if (force_dehumidifier) {
-      u8g2.drawLine(111, 42, 124,42);
+    if (cfg.hasDehumidifier) {
+      u8g2.drawBitmap(110, 25, 2, 16, on_dehumidifier ? icon_dehumidifier_on_16x16 : icon_dehumidifier_off_16x16);
+      if (force_dehumidifier) {
+        u8g2.drawLine(111, 42, 124,42);
+      }
     }
     if (include_menu) {
       u8g2.drawBitmap(110, 48, 2, 16, icon_menu_16x16);
@@ -1699,6 +1703,15 @@ static void parseConfig(String line)
     cfg.hasFan = newHasFan;
     cfg.hasDehumidifier = newHasDehumidifier;
 
+    if (!cfg.hasFan) {
+      on_fan = 0;
+      force_fan = 0;
+    }
+    if (!cfg.hasFan) {
+      on_dehumidifier = 0;
+      force_dehumidifier = 0;
+    }
+
     saveConfig();
     printConfig();
 }
@@ -2069,18 +2082,25 @@ static inline bool update_state()
       int humidityTargetFan = on_fan ? cfg.humidityTargetFanOff : cfg.humidityTargetFanOn;
       int dew_point_delta = interior_dew - exterior_dew;
 
-      bool dehumidifierShouldBeOn =
+      bool dehumidifierShouldBeOn = false;
+      bool fanShouldBeOn = false;
+
+      if (cfg.hasDehumidifier) {
+        dehumidifierShouldBeOn =
             humidity > humidityTargetDehumidifier
             && dew_point_delta < cfg.fanOnlyDewPointDeltaX10 * 0.1;
+      }
 
-      // Fan on if:
-      //     (1) Humidity higher than the target for the fan
-      // and (2) Either (a) Dehumidifier is off and outside humidity < inside humidity (fan only)
-      //             or (b) (Dehumidifier is on) and outside humidity << inside humidity (fan assist)
-      bool fanShouldBeOn =
+      if (cfg.hasFan) {
+        // Fan on if:
+        //     (1) Humidity higher than the target for the fan
+        // and (2) Either (a) Dehumidifier is off and outside humidity < inside humidity (fan only)
+        //             or (b) (Dehumidifier is on) and outside humidity << inside humidity (fan assist)
+        fanShouldBeOn =
             humidity > humidityTargetFan
             && ( (!dehumidifierShouldBeOn && dew_point_delta > 0)
                   || dew_point_delta > cfg.fanAssistDewPointDeltaX10 * 0.1);
+      }
 
       if (on_dehumidifier != dehumidifierShouldBeOn ||
           on_fan != fanShouldBeOn) {
@@ -2175,8 +2195,8 @@ static int readButtonsDebounced()
 static inline bool handle_buttons(int &fired_num)
 {
   fired_num = readButtonsDebounced();
-  bool down0 = (fired_num == 0);
-  bool down1 = (fired_num == 1);
+  bool down0 = cfg.hasFan ? (fired_num == 0) : 0;
+  bool down1 = cfg.hasDehumidifier ? (fired_num == 1) : 0;
   bool down2 = (fired_num == 2);
   bool change_screen_state = 0;
 
