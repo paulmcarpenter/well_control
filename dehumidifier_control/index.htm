@@ -34,6 +34,7 @@
 
 <script>
 
+let currentChartPath = null;
 let resolveFirstStatus;
 const firstStatusPromise = new Promise((resolve) => { resolveFirstStatus = resolve; });
 // If status fails forever, this stays pending (fine).
@@ -84,6 +85,11 @@ function csvPathFromStatusTime(isoLike){
         set('dewdelta','Dew Δ: '+j.dewDelta.toFixed(1)+'°C');
         okCount++;
         set('net','Update: '+(Date.now()-t0)+' ms');
+
+		const todayPath = csvPathFromStatusTime(j.time);
+		if (selectedLogPath === null && currentChartPath && currentChartPath !== todayPath) {
+		  refreshCharts();
+		}
       }catch(e){
         set('net','Update: error');
       }
@@ -516,6 +522,8 @@ async function loadCharts() {
   {label:"Inside",  data:dIn,  color:"#26c6da"},
   {label:"Outside", data:dOut, color:"#ef5350"},
 ]);
+
+  currentChartPath = path;
 }
 
 let chartsUpdating = false;
