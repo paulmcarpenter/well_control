@@ -1424,6 +1424,16 @@ static void show_config(WiFiClient client)
   client.println();
 }
 
+static bool isTodaysCsvPath(const char* path){
+  RTCTime t = getCorrectedRTCTime();
+
+  char today[32];
+  snprintf(today, sizeof(today), "/%04d/%02d/%02d.CSV",
+           t.getYear(), Month2int(t.getMonth()), t.getDayOfMonth());
+
+  return (strcasecmp(path, today) == 0);
+}
+
 static const char* getContentType(const char *name, bool &cacheable)
 {
   const char *ext = strrchr(name, '.');
@@ -1441,7 +1451,7 @@ static const char* getContentType(const char *name, bool &cacheable)
   if (strcasecmp(ext, "json") == 0)
     return "application/json";
   if (strcasecmp(ext, "csv") == 0)
-    cacheable = false; // generated dynamically: not cacheable
+    cacheable = true;
     return "text/plain"; // Not "text/csv" to see in browser rather than downloading
   if (strcasecmp(ext, "txt") == 0)
     return "text/plain";
@@ -1494,8 +1504,15 @@ static void show_file(WiFiClient client, const char *name)
         const char *ctype = getContentType(name, cacheable);
         client.print("Content-Type: ");
         client.println(ctype);
+
+        // Special case: today's CSV should NOT be cached
+        const char *ext = strrchr(name, '.');
+        if (ext && strcasecmp(ext+1, "csv") == 0 && isTodaysCsvPath(name)) {
+          cacheable = false;
+        }
+
         if (cacheable) {
-          client.println("Cache-Control: public, max-age=86400, immutable");
+          client.println("Cache-Control: public, max-age=31536000, immutable");
         } else {
           client.println("Cache-Control: no-cache");
         }
@@ -1623,16 +1640,18 @@ static void show_series_json(WiFiClient &client, const char *pathCsv, int maxPoi
   // Build output in outbuf
   char *p = outbuf;
   int m = sizeof(outbuf)-1;
+  const bool today = isTodaysCsvPath(pathCsv);
 
   int n = snprintf(p, m,
     "HTTP/1.1 200 OK\r\n"
     "Content-Type: application/json\r\n"
-    "Cache-Control: no-cache\r\n"
+    "Cache-Control: %s\r\n"
     "Connection: close\r\n\r\n"
-    "{\"path\":\"%s\",\"points\":[", pathCsv);
+    "{\"path\":\"%s\",\"points\":[",
+    today ? "no-cache" : "public, max-age=31536000, immutable",
+    pathCsv);
   p += n;
   m -= n;
-
   // skip header
   (void)f.readBytesUntil('\n', inbuf, sizeof(inbuf)-1);
 
