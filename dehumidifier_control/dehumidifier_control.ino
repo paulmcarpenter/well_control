@@ -147,14 +147,6 @@ static void sanitizeHostnameInPlace(char *buf, size_t buflen) {
   t.toCharArray(buf, buflen);
 }
 
-#define EEPROM_ADDR_TARGET_HUMIDITY_FAN 0
-#define EEPROM_ADDR_TARGET_HUMIDITY_DEHUMIDIFIER 1
-#define DEFAULT_TARGET_HUMIDITY_FAN 50
-#define DEFAULT_TARGET_HUMIDITY_DEHUMIDIFIER 65
-
-int target_humidity_fan = 0; // Run fan if possible to get humidity of 50%
-int target_humidity_dehumidifier = 0; // Run dehumidifier to get this humidity
-
 int nanCount = 0; // Total number of NaNs since last write_to_sd
 uint32_t timeOfFirstNaN = 0;
 
