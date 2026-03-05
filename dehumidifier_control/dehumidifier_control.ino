@@ -1451,7 +1451,6 @@ static const char* getContentType(const char *name, bool &cacheable)
   if (strcasecmp(ext, "json") == 0)
     return "application/json";
   if (strcasecmp(ext, "csv") == 0)
-    cacheable = true;
     return "text/plain"; // Not "text/csv" to see in browser rather than downloading
   if (strcasecmp(ext, "txt") == 0)
     return "text/plain";
@@ -1465,6 +1464,10 @@ static const char* getContentType(const char *name, bool &cacheable)
     return "image/x-icon";
   if (strcasecmp(ext, "svg") == 0)
     return "image/svg+xml";
+  if (strcasecmp(ext, "log") == 0) {
+    cacheable = false;
+    return "text/plain";
+  }
 
   return "text/plain"; // default fallback
 }
