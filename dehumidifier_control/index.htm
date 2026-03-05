@@ -30,17 +30,7 @@
 <span class='pill muted' id='net'>Update: —</span>
 </div>
 
-<div class='row' style='margin-top:14px'>
-<a class='btn' href='/config.html'>Config</a>
-</div>
 
-<div class='card' style='margin-top:14px'>
-<div class='top' style='align-items:center'>
-<div class='k'>Files</div>
-<div class='time' id='cwd' style='opacity:.85'>/</div>
-</div>
-<div id='files'>Loading…</div>
-</div>
 
 <div class="row" style="margin-top:14px;align-items:center">
   <span class="pill muted">Charts:</span>
@@ -512,6 +502,17 @@ async function refreshCharts(){
 refreshCharts();
 setInterval(refreshCharts, 5 * 60 * 1000);
 
-
 </script>
+
+<div class='card' style='margin-top:14px'>
+<div class='top' style='align-items:center'>
+<div class='k'>Files</div>
+<div class='time' id='cwd' style='opacity:.85'>/</div>
+</div>
+<div id='files'>Loading…</div>
+</div>
+<div class='row' style='margin-top:14px'>
+<a class='btn' href='/config.html'>Config</a>
+</div>
+
 </body></html>
