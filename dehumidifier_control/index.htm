@@ -486,6 +486,9 @@ async function loadCharts() {
     const j0 = await firstStatusPromise;              // waits for first good status.json
     path = csvPathFromStatusTime(j0.time);            // "/YYYY/MM/DD.CSV"
   }
+  currentChartPath = path;
+  const cwd = (document.getElementById('cwd')?.textContent) || "/";
+  loadDir(cwd);
 
 	const r = await fetch(`/series.json?path=${encodeURIComponent(path)}&max=500&ts=${Date.now()}`, {cache:"no-store"});
   // const r = await fetch(`series.json`, {cache:"no-store"});
@@ -527,9 +530,6 @@ async function loadCharts() {
   {label:"Outside", data:dOut, color:"#ef5350"},
 ]);
 
-  currentChartPath = path;
-  const cwd = (document.getElementById('cwd')?.textContent) || "/";
-  loadDir(cwd);
 }
 
 let chartsUpdating = false;
