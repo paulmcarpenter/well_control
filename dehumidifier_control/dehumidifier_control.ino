@@ -736,6 +736,23 @@ static RTCTime getCorrectedRTCTime()
   return RTCTime(corrected);
 }
 
+static void write_boot_log(const char *desc)
+{
+    RTCTime currentTime = getCorrectedRTCTime(); 
+    char buf[128];
+    sprintf(buf, "%s: %4d-%02-%02d at %02d:%02d:%02d",
+              desc,
+              currentTime.getYear(),
+              Month2int(currentTime.getMonth()),
+              currentTime.getDayOfMonth(),
+              currentTime.getHour(),
+              currentTime.getMinutes(),
+              currentTime.getSeconds());
+    File f = SD.open("BOOT.LOG", FILE_WRITE);
+    f.println(buf);
+    f.close();       
+}
+
 static void write_to_sd()
 {
     RTCTime currentTime = getCorrectedRTCTime();
@@ -2125,6 +2142,9 @@ static inline void wifi_connect_or_disconnect(int button_down)
               setTimeRTC();
               setRTC = 1;
               next_update_rtc_time = millis() + (long)25 * 60 * 60 * 1000; // update the RTC via NTP in roughly 25 hours
+
+              // Write to boot log now that we have the time
+              write_boot_log("BOOT");
             }
 
             Serial.println("Start server with IP = ");
@@ -2210,6 +2230,8 @@ void loop() {
 
       if ((millis() - timeOfFirstNaN) > 1000 * 60 * 10) {
         // Ten minutes of NaN => reboot board
+
+        write_boot_log("AUTO-SHUTDOWN");
         delay(1000);
 
         // Can only reset the Renesas SoC, not the WiFi module
