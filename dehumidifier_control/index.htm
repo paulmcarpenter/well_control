@@ -419,6 +419,20 @@ function labelFromPath(path){
 }
 
 function setSelectedLog(path){
+
+  // If a path was given, check if it is today's file
+  if (path){
+    const now = new Date();
+    const y  = now.getFullYear();
+    const m  = String(now.getMonth()+1).padStart(2,'0');
+    const d  = String(now.getDate()).padStart(2,'0');
+    const todayPath = `/${y}/${m}/${d}.CSV`;
+
+    if (path === todayPath) {
+      path = null;   // treat as "Today"
+    }
+  }
+
   selectedLogPath = path;
 
   const u = new URL(window.location);
