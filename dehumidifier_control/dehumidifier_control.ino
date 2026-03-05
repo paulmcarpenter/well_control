@@ -1480,9 +1480,9 @@ static void show_file(WiFiClient client, const char *name)
     // Serial.print("Reading file: ");
     // Serial.println(name);
     if (!SD.exists(name)) {
-        client.println("HTTP/1.1 404 Not Found");
-        client.println("Connection: close");
-        client.println();
+        client.println(
+          "HTTP/1.1 404 Not Found\r\n"
+          "Connection: close\r\n");
         return;
     }
 
@@ -1490,11 +1490,12 @@ static void show_file(WiFiClient client, const char *name)
     if (file) {
       if (file.isDirectory()) {
         // Directory
-        client.println("HTTP/1.1 200 OK");
-        client.println("Content-type:text/html");
-        client.println("Connection: close");
-        client.println();
-        client.println("<html><body>");
+        client.println(
+          "HTTP/1.1 200 OK\r\n"
+          "Content-type:text/html\r\n"
+          "Connection: close\r\n"
+          "\r\n"
+          "<html><body>");
         html_directory(client, file, name);
         client.print("</p></body></html>");
 
@@ -1502,10 +1503,11 @@ static void show_file(WiFiClient client, const char *name)
         client.println();
       } else {
         // Normal file
-        client.println("HTTP/1.1 200 OK");
         bool cacheable;
         const char *ctype = getContentType(name, cacheable);
-        client.print("Content-Type: ");
+        client.print(
+          "HTTP/1.1 200 OK\r\n"
+          "Content-Type: ");
         client.println(ctype);
 
         // Special case: today's CSV should NOT be cached
