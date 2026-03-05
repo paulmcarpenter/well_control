@@ -35,6 +35,38 @@
 
 <script>
 
+// Load config.json to customize UI (title + hide controls)
+(async function(){
+  try{
+    const r = await fetch('/config.json?ts=' + Date.now(), {cache:'no-store'});
+    if(!r.ok) return;
+    const cfg = await r.json();
+
+    const base = "Dehumidifier Control";
+    const desc = (cfg.description || "").trim();
+    const full = desc ? (base + " — " + desc) : base;
+
+    // window/tab title
+    document.title = full;
+
+    // page header title
+    const tEl = document.querySelector('.top .title');
+    if (tEl) tEl.textContent = full;
+
+    // hide controls if not present
+    if (cfg.hasFan === false) {
+      const el = document.getElementById('fan');
+      if (el) el.remove();
+    }
+    if (cfg.hasDehumidifier === false) {
+      const el = document.getElementById('dehum');
+      if (el) el.remove();
+    }
+  }catch(e){
+    // ignore
+  }
+})();
+
 let currentChartPath = null;
 let resolveFirstStatus;
 const firstStatusPromise = new Promise((resolve) => { resolveFirstStatus = resolve; });
