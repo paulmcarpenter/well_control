@@ -1293,6 +1293,7 @@ static void httpText(WiFiClient& client, int code, const char* msg) {
   client.println(msg);
 }
 
+#ifdef ALLOW_DELETE_VIA_WEB
 static void handle_delete(WiFiClient& client, const String& body) {
   // Expect: path=/some/file
   int eq = body.indexOf("path=");
@@ -1309,13 +1310,12 @@ static void handle_delete(WiFiClient& client, const String& body) {
   Serial.print("delete ");
   Serial.println(p.c_str());
 
-#ifdef ALLOW_DELETE_VIA_WEB
   bool ok = deleteRecursive(p.c_str());
   if (!ok) { httpText(client, 500, "delete failed"); return; }
-#endif
 
   httpText(client, 200, "deleted");
 }
+#endif
 
 
 static void show_config(WiFiClient client)
@@ -1822,9 +1822,13 @@ static void handle_web_server()
         handle_upload(client, path, currentLine);
       } else if (path == "/save") {
         setConfig = true;
-      } else if (path.startsWith("/delete")) {
+      }
+#ifdef ALLOW_DELETE_VIA_WEB
+      else if (path.startsWith("/delete")) {
         doDelete = true;
-      } else {
+      }
+#endif
+      else {
         send_404(client);
       }
     }
@@ -1855,9 +1859,12 @@ static void handle_web_server()
       client.println("Location: /");
       client.println("Connection: close");
       client.println();
-    } else if (doDelete) {
+    }
+#ifdef ALLOW_DELETE_VIA_WEB
+    else if (doDelete) {
       handle_delete(client, body);
     }
+#endif
   }
 
   // close the connection:
