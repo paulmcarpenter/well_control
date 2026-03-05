@@ -23,8 +23,8 @@ BH1750 lightMeter;
 
 U8G2_SH1106_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0);
 
-char ssid[] = SECRET_SSID;        // your network SSID (name)
-char pass[] = SECRET_PASS;        // your network password (use for WPA, or use as key for WEP)
+const char ssid[] = SECRET_SSID;        // your network SSID (name)
+const char pass[] = SECRET_PASS;        // your network password (use for WPA, or use as key for WEP)
 // int keyIndex = 0;                 // your network key index number (needed only for WEP)
 
 int wifi_enabled = 1;
