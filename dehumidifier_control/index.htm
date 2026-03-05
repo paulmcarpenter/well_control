@@ -35,8 +35,8 @@
 
 <script>
 
-// Load config.json to customize UI (title + hide controls)
-(async function(){
+window.hw = { hasFan: true, hasDehumidifier: true };
+window.configReady = (async function(){
   try{
     const r = await fetch('/config.json?ts=' + Date.now(), {cache:'no-store'});
     if(!r.ok) return;
@@ -62,6 +62,13 @@
       const el = document.getElementById('dehum');
       if (el) el.remove();
     }
+
+	// Hardware flags
+    window.hw.hasFan = (cfg.hasFan !== false);
+    window.hw.hasDehumidifier = (cfg.hasDehumidifier !== false);
+
+	return cfg;
+
   }catch(e){
     // ignore
   }
@@ -395,25 +402,41 @@ function drawOnOff(canvas, title, pts) {
   const fanY0 = padYtop;
   const dehY0 = padYtop + laneH;
 
+  // Draw as step-rects between sample times
+  let sawFan = window.hw.hasFan;
+  let sawDehumidifier = window.hw.hasDehumidifier;
+  for (let i=0; i<pts.length-1; i++) {
+    const a=pts[i], b=pts[i+1];
+    const x0=sx(a.x), x1=sx(b.x);
+	  if (a.fan) {
+		  if (window.hw.hasFan) {
+			  g.fillStyle = "#4caf50"; // green
+		  } else {
+			  g.fillStyle = "#555555"; // grey
+		  }
+		  g.fillRect(x0, fanY0 + 6,  Math.max(1,x1-x0), laneH-12);
+		  sawFan = true;
+	  }
+	  if (a.dehum) {
+		  if (window.hw.hasDehumidifier) {
+			  g.fillStyle = "#ff7043"; // orange/red
+		  } else {
+			  g.fillStyle = "#555555"; // grey
+		  }
+		  g.fillRect(x0, dehY0 + 6,  Math.max(1,x1-x0), laneH-12);
+		  sawDehumidifier = true;
+	}
+  }
+
   // y labels (min/max)
   g.font = axisFont;
   g.fillStyle = axisColor;
   const v = (laneH-12)/2;
-  g.fillText("FAN", 30, fanY0+10+v);
-  g.fillText("DEH.", 30, dehY0+10+v);
-
-  // Draw as step-rects between sample times
-  for (let i=0; i<pts.length-1; i++) {
-    const a=pts[i], b=pts[i+1];
-    const x0=sx(a.x), x1=sx(b.x);
-  if (a.fan) {
-	  g.fillStyle = "#4caf50"; // green
-	  g.fillRect(x0, fanY0 + 6,  Math.max(1,x1-x0), laneH-12);
+  if (sawFan) {
+	  g.fillText("FAN", 30, fanY0+10+v);
   }
-	  if (a.dehum) {
-	  g.fillStyle = "#ff7043"; // orange/red
-		  g.fillRect(x0, dehY0 + 6,  Math.max(1,x1-x0), laneH-12);
-	}
+  if (sawDehumidifier) {
+	  g.fillText("DEH.", 30, dehY0+10+v);
   }
 
   function fmt(tmin) {
@@ -427,10 +450,15 @@ function drawOnOff(canvas, title, pts) {
   g.fillText(fmt(Math.round(xmax)), W-padXright-40, H-10);
 
   const pct = computeOnPct(pts);
-  drawLegendRow(g, W, padYtop-20, [
-      {label:`Fan ${pct.fanPct.toFixed(1)}%`,   color:"#4caf50"},
-      {label:`Dehum ${pct.dehumPct.toFixed(1)}%`, color:"#ff7043"},
-	 ]);
+  const legend = [];
+  if (sawFan) {
+    legend.push({label:`Fan ${pct.fanPct.toFixed(1)}%`, color:"#4caf50"});
+  }
+  if (sawDehumidifier) {
+    legend.push({label:`Dehum ${pct.dehumPct.toFixed(1)}%`, color:"#ff7043"});
+  }
+
+  drawLegendRow(g, W, padYtop-20, legend);
 }
 
 function fitCanvasToCSS(canvas){
@@ -510,6 +538,7 @@ function updateTodayButton(){
 }
 
 async function loadCharts() {
+
   // Choose the file you want (you can automate this via list.json later)
   // const j0 = await firstStatusPromise;   // waits for first good status.json
   let path;
@@ -528,6 +557,7 @@ async function loadCharts() {
   const isTodayMode = (selectedLogPath === null);
   const url = isTodayMode ? (urlBase + `&ts=${Date.now()}`) : urlBase;
   const r = await fetch(url, isTodayMode ? { cache:"no-store" } : {});
+  await window.configReady;
 
   if(!r.ok) throw new Error(r.status);
   const j = await r.json();
