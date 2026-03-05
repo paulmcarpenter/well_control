@@ -333,6 +333,7 @@ function drawOnOff(canvas, title, pts) {
   g.strokeStyle = "white";
 
   g.clearRect(0,0,W,H);
+  g.lineWidth = 1;
   g.strokeStyle = "white";
   g.fillStyle = axisColor;
   g.font = chartFont;
@@ -399,7 +400,7 @@ async function loadCharts() {
   const path = csvPathFromStatusTime(j0.time);
 //  const path = csvPathFromStatusTime("2026-03-04T23:09:59");
 
-  const r = await fetch(`/series.json?path=${encodeURIComponent(path)}&max=500`, {cache:"no-store"});
+	const r = await fetch(`/series.json?path=${encodeURIComponent(path)}&max=500&ts=${Date.now()}`, {cache:"no-store"});
   // const r = await fetch(`series.json`, {cache:"no-store"});
   if(!r.ok) throw new Error(r.status);
   const j = await r.json();
@@ -440,6 +441,22 @@ async function loadCharts() {
 ]);
 }
 
-loadCharts();
+let chartsUpdating = false;
+
+async function refreshCharts(){
+  if (chartsUpdating) return;   // prevent overlap
+  chartsUpdating = true;
+  try {
+    await loadCharts();
+  } catch(e) {
+    console.log("chart refresh failed", e);
+  }
+  chartsUpdating = false;
+}
+
+refreshCharts();
+setInterval(refreshCharts, 5 * 60 * 1000);
+
+
 </script>
 </body></html>
