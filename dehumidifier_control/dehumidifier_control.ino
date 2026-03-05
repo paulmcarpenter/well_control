@@ -1874,11 +1874,12 @@ static void handle_web_server()
 
     if (setConfig) {
 
-      uint32_t last_write_to_sd = millis() - cfg.loggingInterval * 60 * 1000;
+      int oldLoggingInterval = cfg.loggingInterval;
       parseConfig(body);
 
       // Update time of next write to the SD. It's OK if it's in the past as
       // in this case it will be done at the next opportunity.
+      uint32_t last_write_to_sd = millis() - oldLoggingInterval * 60 * 1000;
       next_write_to_sd = last_write_to_sd + cfg.loggingInterval * 60 * 1000;
 
       // Enable turning off of WiFi if necessary.

@@ -42,6 +42,12 @@
 <div id='files'>Loading…</div>
 </div>
 
+<div class="row" style="margin-top:14px;align-items:center">
+  <span class="pill muted">Charts:</span>
+  <span class="pill" id="chartFile">Today</span>
+  <a class="btn" href="#" onclick="setSelectedLog(null); return false;">Today</a>
+</div>
+
 <script>
 
 let resolveFirstStatus;
@@ -139,9 +145,22 @@ async function loadDir(dir){
                  <span>📁 ${esc(e.name)}</span><span class="muted">dir</span></div>`;
       }else{
         const size = (e.size ?? 0);
-        html += `<a class="pill off" style="display:flex;justify-content:space-between"
-                 href="${esc(e.path)}">
-                 <span>📄 ${esc(e.name)}</span><span class="muted">${size} B</span></a>`;
+		const isCSV = (e.name || "").toUpperCase().endsWith(".CSV");
+
+		  if (isCSV) {
+			html += `
+			  <div class="pill off" style="display:flex;justify-content:space-between;align-items:center">
+				<a href="#" style="text-decoration:none;color:inherit;flex:1"
+				   onclick="setSelectedLog('${esc(e.path)}'); return false;">
+				   <span>📈 ${esc(e.name)}</span>
+				</a>
+				<a class="muted" href="${esc(e.path)}" style="margin-left:10px">open</a>
+			  </div>`;
+		  } else {
+			html += `<a class="pill off" style="display:flex;justify-content:space-between"
+					 href="${esc(e.path)}">
+					 <span>📄 ${esc(e.name)}</span><span class="muted">${size} B</span></a>`;
+		  }
       }
     }
 
@@ -271,7 +290,10 @@ function drawLines(canvas, title, seriesList) {
     g.beginPath();
     let first=true;
     for (const p of s.data) {
-      if (!isFinite(p.y)) continue;
+	if (!isFinite(p.y)) {
+		first = true;
+		continue;
+	}
       const X=sx(p.x), Y=sy(p.y);
       if (first) { g.moveTo(X,Y); first=false; } else g.lineTo(X,Y);
     }
@@ -394,11 +416,35 @@ function fitCanvasToCSS(canvas){
   }
 }
 
+let selectedLogPath = null;
+
+function setSelectedLog(path){
+  selectedLogPath = path;
+
+  const u = new URL(window.location);
+  if (path)
+	u.searchParams.set("log", path);
+  else
+	u.searchParams.delete("log");
+  history.replaceState(null, "", u);
+
+  // optional: show it somewhere in the UI
+  const el = document.getElementById("chartFile");
+  if (el) el.textContent = path || "Today";
+  refreshCharts(); // redraw immediately
+}
+
 async function loadCharts() {
   // Choose the file you want (you can automate this via list.json later)
-  const j0 = await firstStatusPromise;   // waits for first good status.json
-  const path = csvPathFromStatusTime(j0.time);
-//  const path = csvPathFromStatusTime("2026-03-04T23:09:59");
+  // const j0 = await firstStatusPromise;   // waits for first good status.json
+  let path;
+
+  if (selectedLogPath) {
+    path = selectedLogPath;
+  } else {
+    const j0 = await firstStatusPromise;              // waits for first good status.json
+    path = csvPathFromStatusTime(j0.time);            // "/YYYY/MM/DD.CSV"
+  }
 
 	const r = await fetch(`/series.json?path=${encodeURIComponent(path)}&max=500&ts=${Date.now()}`, {cache:"no-store"});
   // const r = await fetch(`series.json`, {cache:"no-store"});
