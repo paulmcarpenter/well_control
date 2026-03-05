@@ -83,6 +83,10 @@ struct Config {
   int rtcScalePPM;
   int fanOnlyDewPointDeltaX10; 
   int fanAssistDewPointDeltaX10;
+  char description[32];       // Description
+  char hostname[32];          // mDNS hostname (no spaces)
+  uint8_t hasFan;             // 0/1
+  uint8_t hasDehumidifier;    // 0/1
 };
 
 typedef struct  {
@@ -116,8 +120,32 @@ ConfigLabel configLabels[NUM_CONFIG_LABELS] = {
 uint32_t refRTC = 0;
 
 static constexpr uint32_t CFG_MAGIC = 0xC0FFEE42;
-static constexpr uint16_t CFG_VERSION = 6;
+static constexpr uint16_t CFG_VERSION = 8;
 static constexpr int EEPROM_CONFIG_ADDR = 0;
+
+
+
+// mDNS hostnames are best kept to letters/digits/hyphen, 1..31 chars.
+static void sanitizeHostnameInPlace(char *buf, size_t buflen) {
+  // Trim leading/trailing spaces
+  String s = String(buf);
+  s.trim();
+  // Convert spaces/underscores to hyphen, strip everything else not allowed
+  String t;
+  t.reserve(s.length());
+  for (size_t i = 0; i < s.length(); i++) {
+    char c = s[i];
+    if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-') {
+      t += c;
+    } else if (c == ' ' || c == '_') {
+      t += '-';
+    }
+    // silently drop other characters
+  }
+  if (t.length() == 0) t = "Arduino";
+  if (t.length() > 31) t.remove(31);
+  t.toCharArray(buf, buflen);
+}
 
 #define EEPROM_ADDR_TARGET_HUMIDITY_FAN 0
 #define EEPROM_ADDR_TARGET_HUMIDITY_DEHUMIDIFIER 1
@@ -146,16 +174,48 @@ static inline void setDefaultConfig() {
   cfg.rtcScalePPM = -31216;
   cfg.fanOnlyDewPointDeltaX10 = 15;
   cfg.fanAssistDewPointDeltaX10 = 5;
+  // v7 defaults
+  strncpy(cfg.description, "Arduino", sizeof(cfg.description)); cfg.description[sizeof(cfg.description)-1] = 0;
+  strncpy(cfg.hostname, "Arduino", sizeof(cfg.hostname)); cfg.hostname[sizeof(cfg.hostname)-1] = 0;
+  cfg.hasFan = 1;
+  cfg.hasDehumidifier = 1;
 }
+
 
 static inline void loadConfig() {
   EEPROM.get(EEPROM_CONFIG_ADDR, cfg);
-  if (cfg.magic != CFG_MAGIC || cfg.version != CFG_VERSION) {
+
+  if (cfg.magic != CFG_MAGIC) {
     setDefaultConfig();
     Serial.println("Set default config");
     EEPROM.put(EEPROM_CONFIG_ADDR, cfg); // write defaults once
+    return;
   }
+
+  // Backward-compatible upgrade path(s)
+  if (cfg.version == 6 || cfg.version == 7) {
+    // v6 -> v7: keep existing numeric settings, add new fields.
+    strncpy(cfg.description, "Arduino", sizeof(cfg.description)); cfg.description[sizeof(cfg.description)-1] = 0;
+    strncpy(cfg.hostname, "Arduino", sizeof(cfg.hostname)); cfg.hostname[sizeof(cfg.hostname)-1] = 0;
+    cfg.hasFan = 1;
+    cfg.hasDehumidifier = 1;
+    cfg.version = CFG_VERSION;
+    EEPROM.put(EEPROM_CONFIG_ADDR, cfg);
+    Serial.println("Upgraded config v6 -> v8");
+    return;
+  }
+
+  if (cfg.version != CFG_VERSION) {
+    setDefaultConfig();
+    Serial.println("Set default config");
+    EEPROM.put(EEPROM_CONFIG_ADDR, cfg); // write defaults once
+    return;
+  }
+
+  // Ensure hostname is always valid even if EEPROM contains junk.
+  sanitizeHostnameInPlace(cfg.hostname, sizeof(cfg.hostname));
 }
+
 
 static void saveConfig() {
   // EEPROM.put() only writes bytes that changed (like update), reducing wear.
@@ -172,6 +232,14 @@ static void printConfig() {
     Serial.print(": ");
     Serial.println(*configLabels[i].valptr);
   }
+  Serial.print("Description: ");
+  Serial.println(cfg.description);
+  Serial.print("hostname: ");
+  Serial.println(cfg.hostname);
+  Serial.print("hasFan: ");
+  Serial.println(cfg.hasFan);
+  Serial.print("hasDehumidifier: ");
+  Serial.println(cfg.hasDehumidifier);
 }
 
 
@@ -1352,7 +1420,47 @@ static void show_config(WiFiClient client)
     "</div>"
     "<form method='POST' action='/save'>");
 
-  auto row = [&](int idx) {
+  
+  // --- Hardware / identity ---
+  {
+    char b[1024];
+
+    int n = snprintf(
+      b, sizeof(b),
+      "<div class='card' style='margin-top:14px'>"
+        "<div class='k'>Identity &amp; hardware</div>"
+        "<div class='row' style='margin-top:12px;align-items:center'>"
+          "<div class='sub' style='flex:1'>Description (mDNS)</div>"
+          "<div style='margin-top:1px'>"
+            "<input type='text' style='width:180px' name='description' maxlength='31' value='%s'>"
+          "</div>"
+        "</div>"
+        "<div class='row' style='margin-top:12px;align-items:center'>"
+          "<div class='sub' style='flex:1'>Hostname (mDNS)</div>"
+          "<div style='margin-top:1px'>"
+            "<input type='text' style='width:180px' name='hostname' maxlength='31' value='%s'>"
+          "</div>"
+        "</div>"
+        "<div class='row' style='margin-top:10px;align-items:center'>"
+          "<div class='sub' style='flex:1'>Fan connected</div>"
+          "<div><input type='checkbox' name='hasFan' %s></div>"
+        "</div>"
+        "<div class='row' style='margin-top:10px;align-items:center'>"
+          "<div class='sub' style='flex:1'>Dehumidifier connected</div>"
+          "<div><input type='checkbox' name='hasDehumidifier' %s></div>"
+        "</div>"
+      "</div>",
+      cfg.description,
+      cfg.hostname,
+      cfg.hasFan ? "checked" : "",
+      cfg.hasDehumidifier ? "checked" : ""
+    );
+    Serial.print("Config len: ");
+    Serial.println(n);
+    if (n > 0) client.write((const uint8_t*)b, (size_t)n);
+  }
+
+auto row = [&](int idx) {
    char b[400];
     int n = snprintf(
       b, sizeof(b),
@@ -1529,6 +1637,11 @@ static void show_file(WiFiClient client, const char *name)
 static void parseConfig(String line)
 {
     const char *p = line.c_str();
+
+    // Checkboxes are omitted when unchecked, so we default to 0 and set to 1 if present.
+    uint8_t newHasFan = 0;
+    uint8_t newHasDehumidifier = 0;
+
     while (*p != 0) {
         String label = "";
         String valstr = "";
@@ -1549,28 +1662,47 @@ static void parseConfig(String line)
           } else {
             p = r;
           }
-          int i;
-          /* Serial.print("Set config ");
-          Serial.print(label);
-          Serial.print(" to ");
-          Serial.println(valstr); */
 
+          // --- New fields ---
+          if (label == "description") {
+            valstr.toCharArray(cfg.description, sizeof(cfg.description));
+          }
+          if (label == "hostname") {
+            String decoded = urlDecode(valstr);
+            decoded.toCharArray(cfg.hostname, sizeof(cfg.hostname));
+            sanitizeHostnameInPlace(cfg.hostname, sizeof(cfg.hostname));
+            continue;
+          }
+          if (label == "hasFan") {
+            newHasFan = 1;
+            continue;
+          }
+          if (label == "hasDehumidifier") {
+            newHasDehumidifier = 1;
+            continue;
+          }
+
+          // --- Existing numeric fields ---
+          int i;
           for(i = 0; i < NUM_CONFIG_LABELS; i++) {
               if (strcmp(label.c_str(), configLabels[i].label) == 0) {
                   *configLabels[i].valptr = atoi(valstr.c_str());
                   break;
               }
           }
-          /*if (i == NUM_CONFIG_LABELS) {
-            Serial.println("Not found");
-          }*/
         } else {
           p = q; // Shouldn't happen
         }
     }
+
+    // Apply checkbox values (unchecked boxes are absent, so remain 0)
+    cfg.hasFan = newHasFan;
+    cfg.hasDehumidifier = newHasDehumidifier;
+
     saveConfig();
     printConfig();
 }
+
 
 //    sprintf(buf, "%4d,%02d,%02d,%02d,%02d,%02d,%f,%f,%f,%f,%d,%d,%d",
 static int parseCsvLine(const char* s,
@@ -2169,8 +2301,8 @@ static inline void wifi_connect_or_disconnect(int button_down)
           signed long delta = (signed long)(millis() - server_begin_time);
           if (delta >= 0) {
             // WiFi is now ready for use
-            mdns.begin(WiFi.localIP(), "arduino");
-            mdns.addServiceRecord("Arduino dehumidifier control._http",
+            mdns.begin(WiFi.localIP(), cfg.hostname);
+            mdns.addServiceRecord((String(cfg.hostname) + " dehumidifier control._http").c_str(),
                         80,
                         MDNSServiceTCP);
                 
