@@ -408,9 +408,15 @@ const p = u.searchParams.get("log");
 if (p) {
 	selectedLogPath = p;
     const el = document.getElementById("chartFile");
-    if (el) el.textContent = p;
+    if (el) el.textContent = labelFromPath(p) + " 📈 ";
 }
 updateTodayButton();
+
+function labelFromPath(path){
+  const m = path && path.match(/^\/(\d{4})\/(\d{2})\/(\d{2})\.CSV$/i);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  return path;
+}
 
 function setSelectedLog(path){
   selectedLogPath = path;
@@ -424,7 +430,13 @@ function setSelectedLog(path){
 
   // optional: show it somewhere in the UI
   const el = document.getElementById("chartFile");
-  if (el) el.textContent = path || "Today";
+	if (el) {
+	  if (path)
+		el.textContent = labelFromPath(path) + " 📈";
+	  else
+		el.textContent = "Today";
+	}
+
 	updateTodayButton();
   refreshCharts(); // redraw immediately
 }
