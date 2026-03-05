@@ -993,11 +993,7 @@ static void send_500(WiFiClient &client, const char *msg) {
 
 static void show_status_json(WiFiClient client)
 {
-  client.println("HTTP/1.1 200 OK");
-  client.println("Content-Type: application/json");
-  client.println("Cache-Control: no-cache");
-  client.println("Connection: close");
-  client.println();
+  char buf[512];
 
   // Compute dew points once here
   float dew_in  = calc_dew_point(temp, humidity);
@@ -1005,44 +1001,39 @@ static void show_status_json(WiFiClient client)
   float dew_delta = dew_in - dew_out;
 
   RTCTime currentTime = getCorrectedRTCTime();
+  String ts = String(currentTime);
 
-  // Build JSON manually (no ArduinoJson needed)
-  client.print("{\"time\":\"");
-  client.print(String(currentTime));
-  client.print("\",");
+  char a[16], b[16], c[16], d[16], e[16], f[16], g[16];
+  const char *pa, *pb, *pc, *pd, *pe, *pf, *pg;
 
-  client.print("\"in\":{\"t\":");
-  client.print(temp, 1);
-  client.print(",\"h\":");
-  client.print(humidity, 0);
-  client.print(",\"dew\":");
-  client.print(dew_in, 1);
-  client.print("},");
+  if (isfinite(temp)) { snprintf(a, 16, "%.1f", temp); pa = a; } else { pa = "null"; }
+  if (isfinite(humidity)) { snprintf(b, 16, "%.0f", humidity); pb = b; } else { pb = "null"; }
+  if (isfinite(dew_in)) { snprintf(c, 16, "%.1f", dew_in); pc = c; } else { pc = "null"; }
+  if (isfinite(temp_ext)) { snprintf(d, 16, "%.1f", temp_ext); pd = d; } else { pd = "null"; }
+  if (isfinite(humidity_ext)) { snprintf(e, 16, "%.0f", humidity_ext); pe = e; } else { pe = "null"; }
+  if (isfinite(dew_out)) { snprintf(f, 16, "%.1f", dew_out); pf = f; } else { pf = "null"; }
+  if (isfinite(dew_delta)) { snprintf(g, 16, "%.1f", dew_delta); pg = g; } else { pg = "null"; }
 
-  client.print("\"out\":{\"t\":");
-  client.print(temp_ext, 1);
-  client.print(",\"h\":");
-  client.print(humidity_ext, 0);
-  client.print(",\"dew\":");
-  client.print(dew_out, 1);
-  client.print("},");
+  int n = snprintf(buf, sizeof(buf),
+      "HTTP/1.1 200 OK\r\n"
+      "Content-Type: application/json\r\n"
+      "Cache-Control: no-cache\r\n"
+      "Connection: close\r\n"
+      "\r\n"
+      "{\"time\":\"%s\","
+      "\"in\":{\"t\":%s,\"h\":%s,\"dew\":%s},"
+      "\"out\":{\"t\":%s,\"h\":%s,\"dew\":%s},"
+      "\"fan\":%s,\"dehum\":%s,\"forceFan\":%s,"
+      "\"forceDehum\":%s,\"nanCount\":%d,\"dewDelta\":%s}\r\n",
+      ts.c_str(),
+      pa, pb, pc, pd, pe, pf,
+      on_fan ? "true" : "false", on_dehumidifier ? "true" : "false", force_fan ? "true" : "false",
+      force_dehumidifier ? "true" : "false", nanCount, pg);
 
-  client.print("\"fan\":");
-  client.print(on_fan ? "true" : "false");
-  client.print(",\"dehum\":");
-  client.print(on_dehumidifier ? "true" : "false");
-  client.print(",\"forceFan\":");
-  client.print(force_fan ? "true" : "false");
-  client.print(",\"forceDehum\":");
-  client.print(force_dehumidifier ? "true" : "false");
-
-  client.print(",\"nanCount\":");
-  client.print(nanCount);
-  client.print(",\"dewDelta\":");
-  client.print(dew_delta, 1);
-
-  client.println("}");
-  client.println();
+  if (n >= (int)sizeof(buf))
+      n = sizeof(buf) - 1; // truncated
+  if (n > 0)
+      client.write((const uint8_t*)buf, (size_t)n);
 }
 
 static void show_list_json(WiFiClient client, const char *dirArg)
