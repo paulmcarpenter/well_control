@@ -40,7 +40,7 @@ long next_update_state = 0;
 long next_turn_off_wifi = 0;
 long next_update_chart = 0;
 long next_update_rtc_time = 0;
-bool setRTC = 0;
+bool setRTC = false;
 
 WiFiUDP udp;
 MDNS mdns(udp);
@@ -663,18 +663,17 @@ int counter_matrix = 0;
 #endif
 
 int part = 0;
-int show_ip = 1;
-int show_disp = 1;
-int on_fan = 0;
-int on_dehumidifier = 0;
-int force_fan = 0;
-int force_dehumidifier = 0;
+bool show_ip = true;
+bool on_fan = false;
+bool on_dehumidifier = false;
+bool force_fan = false;
+bool force_dehumidifier = false;
 unsigned long unforce_time = 0; 
 unsigned long server_begin_time = 0;
 bool server_running = false;
 
-int last_on_fan = 0; // write to SD whenever values change
-int last_on_dehumidifier = 0;
+bool last_on_fan = false; // write to SD whenever values change
+bool last_on_dehumidifier = false;
 
 #define CHART_X_MIN 19
 #define CHART_LEN 72
@@ -1794,12 +1793,12 @@ static void parseConfig(String line)
     cfg.hasDehumidifier = newHasDehumidifier;
 
     if (!cfg.hasFan) {
-      on_fan = 0;
-      force_fan = 0;
+      on_fan = false;
+      force_fan = false;
     }
     if (!cfg.hasFan) {
-      on_dehumidifier = 0;
-      force_dehumidifier = 0;
+      on_dehumidifier = false;
+      force_dehumidifier = false;
     }
 
     saveConfig();
@@ -1954,7 +1953,7 @@ static void handle_web_server()
   #endif /* USE_MATRIX */
 
   WiFiClient client = server.available();   // listen for incoming clients
-  bool setConfig = 0;
+  bool setConfig = false;
   bool doDelete = false;
 
   if (!client) {
@@ -2209,7 +2208,7 @@ static inline bool update_state()
 int counter_disp = 0;
 int counter_wifi = 0;
 int screen_state = 0;
-bool display_on = 1;
+bool display_on = true;
 int cc = 0;
 
 #define FORCE_SCREEN_TIME (1000 * 60) // One minute
@@ -2283,10 +2282,10 @@ static int readButtonsDebounced()
 static inline bool handle_buttons(int &fired_num)
 {
   fired_num = readButtonsDebounced();
-  bool down0 = cfg.hasFan ? (fired_num == 0) : 0;
-  bool down1 = cfg.hasDehumidifier ? (fired_num == 1) : 0;
+  bool down0 = cfg.hasFan && (fired_num == 0);
+  bool down1 = cfg.hasDehumidifier && (fired_num == 1);
   bool down2 = (fired_num == 2);
-  bool change_screen_state = 0;
+  bool change_screen_state = false;
 
   if (!force_num) {
     if (down0) {
@@ -2300,7 +2299,7 @@ static inline bool handle_buttons(int &fired_num)
         // Already forced: start with 0 secs option to stop
         force_duration_idx = 0;
       }
-      change_screen_state = 1;
+      change_screen_state = true;
     } else if (down1) {
       force_num = 2;
       force_screen_timer = millis() + FORCE_SCREEN_TIME;
@@ -2312,9 +2311,9 @@ static inline bool handle_buttons(int &fired_num)
         // Already forced: start with 0 secs option to stop
         force_duration_idx = 0;
       }
-      change_screen_state = 1;
+      change_screen_state = true;
     } else if (down2) {
-      change_screen_state = 1;
+      change_screen_state = true;
       screen_state = (1 + screen_state) % 2;
     }
   } else if (force_num == 1) {
@@ -2322,21 +2321,21 @@ static inline bool handle_buttons(int &fired_num)
       if (down0) {
           // Go to next duration
           force_duration_idx = (1 + force_duration_idx) % NUM_FORCE_DURATIONS;
-          change_screen_state = 1;
+          change_screen_state = true;
       } else if (down1) {
           force_num = 2;
           force_screen_timer = millis() + FORCE_SCREEN_TIME;
-          change_screen_state = 1;
+          change_screen_state = true;
       } else if (down2) {
           if (force_duration_idx < NUM_FORCE_DURATIONS-1) {
-              force_fan = 1;
-              on_fan = 1;
-              force_dehumidifier = 0; 
-              on_dehumidifier = 0;
+              force_fan = true;
+              on_fan = true;
+              force_dehumidifier = false; 
+              on_dehumidifier = false;
               unforce_time = millis() + force_durations[force_duration_idx];
           }
           force_num = 0;
-          change_screen_state = 1;
+          change_screen_state = true;
       }
   } else {
     // Force dehumidifier
@@ -2344,21 +2343,21 @@ static inline bool handle_buttons(int &fired_num)
           // Go to next duration
           force_duration_idx = (1 + force_duration_idx) % NUM_FORCE_DURATIONS;
 
-          change_screen_state = 1;
+          change_screen_state = true;
       } else if (down0) {
           force_num = 1;
           force_screen_timer = millis() + FORCE_SCREEN_TIME;
-          change_screen_state = 1;
+          change_screen_state = true;
       } else if (down2) {
           if (force_duration_idx < NUM_FORCE_DURATIONS-1) {
-              force_fan = 0;
-              on_fan = 0;
-              force_dehumidifier = 1; 
-              on_dehumidifier = 1;
+              force_fan = false;
+              on_fan = false;
+              force_dehumidifier = true; 
+              on_dehumidifier = true;
               unforce_time = millis() + force_durations[force_duration_idx];
           }
           force_num = 0;
-          change_screen_state = 1;
+          change_screen_state = true;
       }
   }
   if (force_num == 1 && !force_fan && force_duration_idx == 0) {
@@ -2416,7 +2415,7 @@ static inline void wifi_connect_or_disconnect(int button_down)
             
             if (!setRTC) {
               if (setTimeRTC()) {
-                setRTC = 1;
+                setRTC = true;
                 next_update_rtc_time = millis() + (long)25 * 60 * 60 * 1000; // update the RTC via NTP in roughly 25 hours
 
                 // Write to boot log now that we have the time
@@ -2591,14 +2590,14 @@ void loop() {
         Serial.print(" lx < ");
         Serial.print(cfg.lightThresholdOff);
         Serial.println(" => turn display off");
-        display_on = 0;
+        display_on = false;
         u8g2.setPowerSave(1);
       } else if (!display_on && lux > cfg.lightThresholdOn) {
         Serial.print(lux);
         Serial.print(" lx > ");
         Serial.print(cfg.lightThresholdOn);
         Serial.println(" => turn display on");
-        display_on = 1;     
+        display_on = true;     
         u8g2.setPowerSave(0); 
       }
 
