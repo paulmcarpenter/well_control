@@ -1090,7 +1090,7 @@ static void json_escape(char *out, const char *s, int n) {
 void show_config_json(WiFiClient &client) {
   char hostname_escaped[64];
   char description_escaped[96];
-  char buf[1024];
+  char buf[2048];
 
   json_escape(description_escaped, cfg.description, sizeof(description_escaped));
   json_escape(hostname_escaped, cfg.hostname, sizeof(hostname_escaped));
@@ -1117,7 +1117,7 @@ void show_config_json(WiFiClient &client) {
       ",\"loggingInterval\":%d"
       ",\"rtcScalePPM\":%d"
       ",\"fanOnlyDewPointDeltaX10\":%d"
-      ",\"fanAssistDewPointDeltaX10\":%d\r\n",
+      ",\"fanAssistDewPointDeltaX10\":%d\r\n"
       ",\"gitCommitId\":\"%08x\"\r\n"
       ",\"gitDirty\":%s}\r\n",
       description_escaped,
