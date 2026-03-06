@@ -1713,11 +1713,12 @@ static void show_file(WiFiClient client, const char *name)
         }
         client.println("Connection: close");
         client.println();
-        while (file.available())
+        char buf[1024];
+
+        int len;
+        while ((len = file.read(buf, sizeof(buf))) > 0)
         {
-          char buf[256];
-          int len = file.read(buf, 256);
-          client.write(buf, len);
+          client.write((uint8_t*)buf, len);
         }
       }
       file.close();
