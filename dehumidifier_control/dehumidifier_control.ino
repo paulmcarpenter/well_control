@@ -428,7 +428,7 @@ void setup() {
   #ifdef USE_MATRIX
   matrix.begin();
   show_canvas(123, 1);
-  #endif USE_MATRIX
+  #endif // USE_MATRIX
 
   // Set up interior SHT31-D for humidity and temperature
   if (!sht31interior.begin(0x44)) {
@@ -495,7 +495,7 @@ void setup() {
     lightMeter.begin();
 }
 
-#ifdef WIFI
+#if 0
 static void printWifiStatus() {
   // print the SSID of the network you're attached to:
   Serial.print("SSID: ");
@@ -960,7 +960,6 @@ static void update_detail_screen()
 
     int t = (int)(temp*10);
     float dew = calc_dew_point(temp, humidity);
-    int d = (int)(dew*10);
 
     u8g2.setFont(u8g2_font_tiny5_tr);
     u8g2.drawStr(2,31,"IN");
@@ -970,7 +969,6 @@ static void update_detail_screen()
 
     t = (int)(temp_ext*10);
     dew = calc_dew_point(temp_ext, humidity_ext);
-    d = (int)(dew*10);
 
     u8g2.setFont(u8g2_font_tiny5_tr);
     u8g2.drawStr(2,51,"OUT");
@@ -1140,7 +1138,7 @@ void show_config_json(WiFiClient &client) {
       cfg.rtcScalePPM,
       cfg.fanOnlyDewPointDeltaX10,
       cfg.fanAssistDewPointDeltaX10,
-      GIT_COMMIT_ID,
+      (int)GIT_COMMIT_ID,
       GIT_DIRTY ? "true" : "false");
 
   if (n >= (int)sizeof(buf))
@@ -1318,7 +1316,7 @@ static String get_query_param(const String &path, const char *key) {
   return out;
 }
 
-static void handle_upload(WiFiClient &client, const String &path, const String &firstLine) {
+static void handle_upload(WiFiClient &client, const String &path) {
   // Read headers
   int contentLen = -1;
   String line;
@@ -1548,7 +1546,7 @@ static void show_config(WiFiClient client)
       cfg.hostname,
       cfg.hasFan ? "checked" : "",
       cfg.hasDehumidifier ? "checked" : "",
-      GIT_COMMIT_ID,
+      (int)GIT_COMMIT_ID,
       GIT_DIRTY ? "-dirty" : ""
     );
     Serial.print("Config len: ");
@@ -1632,10 +1630,10 @@ static bool isTodaysCsvPath(const char* path){
 static const char* getContentType(const char *name, bool &cacheable)
 {
   const char *ext = strrchr(name, '.');
+  cacheable = true; // Default  cacheable
   if (!ext) return "application/octet-stream";
 
   ext++; // skip the dot
-  cacheable = true; // Default  cacheable
 
   if (strcasecmp(ext, "html") == 0 || strcasecmp(ext, "htm") == 0)
     return "text/html; charset=utf-8";
@@ -1809,26 +1807,7 @@ static void parseConfig(String line)
 }
 
 
-//    sprintf(buf, "%4d,%02d,%02d,%02d,%02d,%02d,%f,%f,%f,%f,%d,%d,%d",
-static int parseCsvLine(const char* s,
-                        float &ti,float &hi,float &to,float &ho,
-                        int &fan,int &dehum) {
-  // very small CSV parser for your fixed format
-  // returns 1 if ok, 0 if not
-  // fields: y,m,d,h,min,sec,ti,hi,to,ho,fan,dehum,nan
-  int y,mo,da,hh,mm,ss,nan;
-  int n = sscanf(s, "%d,%d,%d,%d,%d,%d,%f,%f,%f,%f,%d,%d,%d",
-                 &y,&mo,&da,&hh,&mm,&ss,
-                 &ti,&hi,&to,&ho,&fan,&dehum,&nan);
-  return (n == 13);
-}
 
-// sscanf does not seem to support %f for floats
-//  int n = sscanf(line.c_str(),
-//      "%d,%d,%d,%d,%d,%d,%f,%f,%f,%f,%d,%d,%d",
-//      &y,&mo,&da,&hh,&mm,&ss,
-//      &ti2,&hi2,&to2,&ho2,&fan2,&dehum2,&nan
-//    );
 static bool parseCsv13(const char* s,
                        int &y,int &mo,int &da,int &hh,int &mm,int &ss,
                        float &ti,float &hi,float &to,float &ho,
@@ -2117,7 +2096,7 @@ static void handle_web_server()
       String path = line.substring(sp1 + 1, sp2);
 
       if (path.startsWith("/upload")) {
-        handle_upload(client, path, currentLine);
+        handle_upload(client, path);
       } else if (path == "/save") {
         setConfig = true;
       }
