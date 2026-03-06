@@ -185,19 +185,6 @@ static inline void loadConfig() {
     return;
   }
 
-  // Backward-compatible upgrade path(s)
-  if (cfg.version == 6 || cfg.version == 7) {
-    // v6 -> v7: keep existing numeric settings, add new fields.
-    strncpy(cfg.description, "Arduino", sizeof(cfg.description)); cfg.description[sizeof(cfg.description)-1] = 0;
-    strncpy(cfg.hostname, "Arduino", sizeof(cfg.hostname)); cfg.hostname[sizeof(cfg.hostname)-1] = 0;
-    cfg.hasFan = 1;
-    cfg.hasDehumidifier = 1;
-    cfg.version = CFG_VERSION;
-    EEPROM.put(EEPROM_CONFIG_ADDR, cfg);
-    Serial.println("Upgraded config v6 -> v8");
-    return;
-  }
-
   if (cfg.version != CFG_VERSION) {
     setDefaultConfig();
     Serial.println("Set default config");
