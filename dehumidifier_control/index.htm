@@ -325,7 +325,7 @@ function drawLines(canvas, title, seriesList) {
     g.beginPath();
     let first=true;
     for (const p of s.data) {
-	if (!isFinite(p.y)) {
+	if (!Number.isFinite(p.y)) {
 		first = true;
 		continue;
 	}

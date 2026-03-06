@@ -1510,7 +1510,7 @@ static void show_config(WiFiClient client)
   
   // --- Hardware / identity ---
   {
-    char b[1024];
+    char b[2048];
 
     int n = snprintf(
       b, sizeof(b),
@@ -1538,7 +1538,7 @@ static void show_config(WiFiClient client)
         "</div>"
         "<div class='row' style='margin-top:10px;align-items:center'>"
           "<div class='sub' style='flex:1'>Firmware version</div>"
-          "<div>%0x8%s</div>"
+          "<div class='k'>%08x%s</div>"
         "</div>"
       "</div>",
       cfg.description,
@@ -1921,12 +1921,27 @@ static void show_series_json(WiFiClient &client, const char *pathCsv, int maxPoi
     }
     first = false;
 
+    auto floatOrNullAndComma = [&](float val) {
+      int n;
+      if (isfinite(val)) {
+        n = snprintf(p, m, "%.2f,", val);
+      } else {
+        n = snprintf(p, m, "null,");
+      }
+      p += n;
+      m -= n;
+    };
+
     // pack time as minutes since midnight (tiny) + values
     int tmin = hh*60 + mm;
-    n = snprintf(p, m, "[%d,%.2f,%.2f,%.2f,%.2f,%d,%d]",
-      tmin, ti2, hi2, to2, ho2, fan2, dehum2);
-    p += n;
-    m -= n;
+    n = snprintf(p, m, "[%d,", tmin);
+    p += n;  m -= n;
+    floatOrNullAndComma(ti2);
+    floatOrNullAndComma(hi2);
+    floatOrNullAndComma(to2);
+    floatOrNullAndComma(to2);
+    n = snprintf(p, m, "%d,%d]", fan2, dehum2);
+    p += n;  m -= n;
 
     idx ++;
     if (maxPoints > 0 && idx >= maxPoints) {
