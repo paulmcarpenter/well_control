@@ -317,9 +317,9 @@ function drawLines(canvas, title, seriesList) {
   const sx = x => padXleft + (x-xmin)*(W-padXleft-padXright)/(xmax-xmin);
   const sy = y => H-padYbot - (y-ymin)*(H-padYtop-padYbot)/(ymax-ymin);
 
+  g.lineWidth = 1;
   drawAxes(g, W, H, padXleft, padXright, padYtop, padYbot, xmin, xmax, ymin, ymax, title);
 
-  g.lineWidth = 1;
   for (const s of seriesList) {
 	g.strokeStyle = s.color || "white";
     g.beginPath();
