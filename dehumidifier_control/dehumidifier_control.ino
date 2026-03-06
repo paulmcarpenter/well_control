@@ -1536,11 +1536,17 @@ static void show_config(WiFiClient client)
           "<div class='sub' style='flex:1'>Dehumidifier connected</div>"
           "<div><input type='checkbox' name='hasDehumidifier' %s></div>"
         "</div>"
+        "<div class='row' style='margin-top:10px;align-items:center'>"
+          "<div class='sub' style='flex:1'>Firmware version</div>"
+          "<div>%0x8%s</div>"
+        "</div>"
       "</div>",
       cfg.description,
       cfg.hostname,
       cfg.hasFan ? "checked" : "",
-      cfg.hasDehumidifier ? "checked" : ""
+      cfg.hasDehumidifier ? "checked" : "",
+      GIT_COMMIT_ID,
+      GIT_DIRTY ? "-dirty" : ""
     );
     Serial.print("Config len: ");
     Serial.println(n);
