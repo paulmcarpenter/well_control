@@ -1623,7 +1623,7 @@ static bool isTodaysCsvPath(const char* path){
   RTCTime t = getCorrectedRTCTime();
 
   char today[32];
-  snprintf(today, sizeof(today), "/%04d/%02d/%02d.CSV",
+  snprintf(today, sizeof(today), "%04d/%02d/%02d.CSV",
            t.getYear(), Month2int(t.getMonth()), t.getDayOfMonth());
 
   return (strcasecmp(path, today) == 0);
