@@ -12,6 +12,7 @@
 #include <NTPClient.h>
 #include <EEPROM.h>
 #include <BH1750.h>
+#include "git_version.h"      // Use build.sh to make sure this is correct
 
 // #define USE_MATRIX
 #include "matrix_display.h"
@@ -418,7 +419,15 @@ void setup() {
   }
   delay(1000); // to not lose serial
 
-  printf("Hello from the Arduino\n");
+  Serial.print("Commit ID: 0x");
+  Serial.println(GIT_COMMIT_ID, HEX);
+
+  Serial.print("Dirty: ");
+  Serial.println(GIT_DIRTY);
+
+  Serial.print("Effective ID: 0x");
+  Serial.println(GIT_COMMIT_ID_EFFECTIVE, HEX);
+
    // Initialize display
 
   Wire.begin();
@@ -1108,7 +1117,9 @@ void show_config_json(WiFiClient &client) {
       ",\"loggingInterval\":%d"
       ",\"rtcScalePPM\":%d"
       ",\"fanOnlyDewPointDeltaX10\":%d"
-      ",\"fanAssistDewPointDeltaX10\":%d}\r\n",
+      ",\"fanAssistDewPointDeltaX10\":%d\r\n",
+      ",\"gitCommitId\":\"%08x\"\r\n"
+      ",\"gitDirty\":%s}\r\n",
       description_escaped,
       hostname_escaped,
       cfg.hasFan ? "true" : "false",
@@ -1125,7 +1136,9 @@ void show_config_json(WiFiClient &client) {
       cfg.loggingInterval,
       cfg.rtcScalePPM,
       cfg.fanOnlyDewPointDeltaX10,
-      cfg.fanAssistDewPointDeltaX10);
+      cfg.fanAssistDewPointDeltaX10,
+      GIT_COMMIT_ID,
+      GIT_DIRTY ? "true" : "false");
 
   if (n >= (int)sizeof(buf))
       n = sizeof(buf) - 1; // truncated
