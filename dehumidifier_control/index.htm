@@ -4,7 +4,7 @@
 <link rel="stylesheet" href="/app.css">
 </head><body>
 <div class='wrap'>
-<div class='top'><div class='title'>Dehumidifier Control</div>
+<div class='top'><div class='title'>Humidity Control</div>
 <div class='time' id='time'>—</div></div>
 
 <div class='grid'>
@@ -42,7 +42,7 @@ window.configReady = (async function(){
     if(!r.ok) return;
     const cfg = await r.json();
 
-    const base = "Dehumidifier Control";
+    const base = "Humidity Control";
     const desc = (cfg.description || "").trim();
     const full = desc ? (base + " — " + desc) : base;
 
