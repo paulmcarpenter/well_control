@@ -310,14 +310,14 @@ static bool getNtpUnixTime(uint32_t &out)
   return false;
 }
 
-static void setTimeRTC() {
+static bool setTimeRTC() {
   RTC.begin();
   Serial.println("\nStarting connection to NTP server...");
   timeClient.begin();
   uint32_t t;
   bool ok = getNtpUnixTime(t);
   if (!ok) {
-    return;
+    return false;
   }
 
   // Get the current date and time from an NTP server and convert
@@ -335,6 +335,7 @@ static void setTimeRTC() {
   RTC.getTime(currentTime); 
   Serial.print("The RTC was just set to: ");
   Serial.println(currentTime);
+  return true;
 }
 
 static void updateTimeRTC() {
@@ -2433,12 +2434,13 @@ static inline void wifi_connect_or_disconnect(int button_down)
                         MDNSServiceTCP);
                 
             if (!setRTC) {
-              setTimeRTC();
-              setRTC = 1;
-              next_update_rtc_time = millis() + (long)25 * 60 * 60 * 1000; // update the RTC via NTP in roughly 25 hours
+              if (setTimeRTC()) {
+                setRTC = 1;
+                next_update_rtc_time = millis() + (long)25 * 60 * 60 * 1000; // update the RTC via NTP in roughly 25 hours
 
-              // Write to boot log now that we have the time
-              write_boot_log("BOOT");
+                // Write to boot log now that we have the time
+                write_boot_log("BOOT");
+              }
             }
 
             Serial.println("Start server with IP = ");
