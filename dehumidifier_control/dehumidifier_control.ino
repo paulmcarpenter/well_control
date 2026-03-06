@@ -1051,16 +1051,16 @@ static void html_directory(WiFiClient client, File root, const char *dirname)
 }
 
 static void send_404(WiFiClient &client) {
-  client.println("HTTP/1.1 404 Not Found");
-  client.println("Connection: close");
-  client.println();
+  client.println(
+    "HTTP/1.1 404 Not Found\r\n"
+    "Connection: close\r\n");
 }
 
 static void send_500(WiFiClient &client, const char *msg) {
-  client.println("HTTP/1.1 500 Internal Server Error");
-  client.println("Content-Type: text/plain; charset=utf-8");
-  client.println("Connection: close");
-  client.println();
+  client.println(
+    "HTTP/1.1 500 Internal Server Error\r\n"
+    "Content-Type: text/plain; charset=utf-8\r\n"
+    "Connection: close\r\n");
   client.println(msg);
 }
 
@@ -1203,12 +1203,12 @@ static void show_list_json(WiFiClient client, const char *dirArg)
 
   File d = SD.open(dir.c_str());
   if (!d || !d.isDirectory()) {
-    client.println("HTTP/1.1 404 Not Found");
-    client.println("Content-Type: application/json");
-    client.println("Connection: close");
-    client.println();
-    client.print("{\"error\":\"not a directory\"}");
-    client.println();
+    client.println(
+      "HTTP/1.1 404 Not Found\r\n"
+      "Content-Type: application/json\r\n"
+      "Connection: close\r\n"
+      "\r\n"
+      "{\"error\":\"not a directory\"}");
     return;
   }
 
@@ -1672,9 +1672,7 @@ static void show_file(WiFiClient client, const char *name)
     // Serial.print("Reading file: ");
     // Serial.println(name);
     if (!SD.exists(name)) {
-        client.println(
-          "HTTP/1.1 404 Not Found\r\n"
-          "Connection: close\r\n");
+        send_404(client);
         return;
     }
 
@@ -2140,10 +2138,10 @@ static void handle_web_server()
       next_turn_off_wifi = millis() + 1000 * 60 * cfg.wifiTurnOff;
 
       // Redirect to home
-      client.println("HTTP/1.1 303 See Other");
-      client.println("Location: /");
-      client.println("Connection: close");
-      client.println();
+      client.println(
+        "HTTP/1.1 303 See Other\r\n"
+        "Location: /\r\n"
+        "Connection: close\r\n");
     }
 #ifdef ALLOW_DELETE_VIA_WEB
     else if (doDelete) {
