@@ -1219,45 +1219,84 @@ static void show_list_json(WiFiClient client, const char *dirArg)
     parent = (slash <= 0) ? "/" : dir.substring(0, slash);
   }
 
-  client.println("HTTP/1.1 200 OK");
-  client.println("Content-Type: application/json; charset=utf-8");
-  client.println("Cache-Control: no-cache");
-  client.println("Connection: close");
-  client.println();
+  char outbuf[1024];
+  char *p = outbuf;
+  int m = sizeof(outbuf)-1;
 
-  client.print("{\"dir\":\""); client.print(dir); client.print("\",");
-  client.print("\"parent\":\""); client.print(parent); client.print("\",");
-  client.print("\"entries\":[");
+  int n = snprintf(p, m, 
+      "HTTP/1.1 200 OK\r\n"
+      "Content-Type: application/json; charset=utf-8\r\n"
+      "Cache-Control: no-cache\r\n"
+      "Connection: close\r\n"
+      "\r\n"
+      "{\"dir\":\"%s\","
+      "\"parent\":\"%s\","
+      "\"entries\":[",
+      dir.c_str(),
+      parent.c_str());
+  p += n;
+  m -= n;
 
   bool first = true;
   while (true) {
     File e = d.openNextFile();
     if (!e) break;
 
-    if (!first) client.print(",");
+    if (!first) {
+      *p++ = ',';
+      m--;
+    }
     first = false;
 
-    String name = String(e.name());
+    const char *filename = e.name();
     bool isDir = e.isDirectory();
+
+    String name = String(filename);
+
+    if (m < 9 + (int)strlen(filename) + 2
+            + 8 + (int)dir.length() + 1 + (int)strlen(filename) + 2
+            + 8 + 4 + 1
+            + 9 + 10 + 1 + 2 + /* safety */ 32) {
+      // May not fit, so write out buffer so far
+      client.write((uint8_t*)outbuf, p - outbuf);
+      p = outbuf;
+      m = sizeof(outbuf)-1;
+    }
 
     // Build full path for this entry
     String path = (dir == "/") ? (String("/") + name) : (dir + "/" + name);
 
-    client.print("{\"name\":\""); client.print(name); client.print("\",");
-    client.print("\"path\":\""); client.print(path); client.print("\",");
-    client.print("\"type\":\""); client.print(isDir ? "dir" : "file"); client.print("\"");
+    n = snprintf(p, m,
+      "{\"name\":\"%s\","
+      "\"path\":\"%s%s%s\","
+      "\"type\":\"%s\"",
+        filename,
+        dir.c_str(),
+        (dir == "/") ? "" : "/",
+        filename,
+        isDir ? "dir" : "file");
+    p += n;
+    m -= n;
 
     if (!isDir) {
-      client.print(",\"size\":"); client.print((uint32_t)e.size());
+      n = snprintf(p, m,
+        ",\"size\":%d",
+        (int)e.size());
+      p += n;
+      m -= n;
     }
-    client.print("}");
+    *p++ = '}';
+    m--;
 
     e.close();
   }
 
   d.close();
-  client.print("]}");
-  client.println();
+  *p++ = ']';
+  *p++ = '}';
+  *p++ = '\r';
+  *p++ = '\n';
+  client.write((uint8_t*)outbuf, p - outbuf);
 }
 
 static bool read_line(WiFiClient &client, String &out, unsigned long timeout_ms = 1000) {
