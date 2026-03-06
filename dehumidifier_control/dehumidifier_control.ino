@@ -1263,9 +1263,6 @@ static void show_list_json(WiFiClient client, const char *dirArg)
       m = sizeof(outbuf)-1;
     }
 
-    // Build full path for this entry
-    String path = (dir == "/") ? (String("/") + name) : (dir + "/" + name);
-
     n = snprintf(p, m,
       "{\"name\":\"%s\","
       "\"path\":\"%s%s%s\","
