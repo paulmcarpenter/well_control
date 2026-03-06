@@ -18,7 +18,7 @@
 #include "matrix_display.h"
 #include "dst.h"
 
-// #define ALLOW_DELETE_VIA_WEB     // POST /delete?file will delete from SD
+#define ALLOW_DELETE_VIA_WEB     // POST /delete?file will delete from SD
 
 BH1750 lightMeter;
 
@@ -530,38 +530,49 @@ static void printWifiStatus() {
 }
 #endif
 
-const uint8_t icon_wifi_no_ip_8x8[] PROGMEM = {
+const uint8_t icon_wifi_no_ip_16x8[] PROGMEM = {
 
-  0b01100111,
-  0b01010101,
-  0b01010111,
-  0b00000000,
-  0b01110110,
-  0b00100101,
-  0b00100110,
-  0b01110100,
+  0b01100111, 0b00000000,
+  0b01010101, 0b00000000,
+  0b01010111, 0b00000000,
+  0b00000000, 0b00000000,
+  0b01110110, 0b00000000,
+  0b00100101, 0b00000000,
+  0b00100110, 0b00000000,
+  0b01110100, 0b00000000,
 };
 
-const uint8_t icon_wifi_ip_8x8[] PROGMEM = {
-  0b01110110,
-  0b00100101,
-  0b00100110,
-  0b01110100,
-  0b00000000,
-  0b00011100,
-  0b00000000,
-  0b00001000
+const uint8_t icon_wifi_ip_16x8[] PROGMEM = {
+  0b01110110, 0b00000000,
+  0b00100101, 0b00000000,
+  0b00100110, 0b00000000,
+  0b01110100, 0b00000000,
+  0b00000000, 0b00000000,
+  0b00011100, 0b00000000,
+  0b00000000, 0b00000000,
+  0b00001000, 0b00000000
 };
 
-const uint8_t icon_wifi_8x8[] PROGMEM = {
-  0b00000000,
-  0b01111111,
-  0b00000000,
-  0b00111110,
-  0b00000000,
-  0b00011100,
-  0b00000000,
-  0b00001000
+const uint8_t icon_wifi_no_rtc_16x8[] PROGMEM = {
+  0b11001011, 0b11101110,
+  0b10101000, 0b10001001,
+  0b10011000, 0b10001110,
+  0b10001000, 0b10001000,
+  0b10001000, 0b10001000,
+  0b00000000, 0b00000000,
+  0b00000000, 0b00000000,
+  0b00000000, 0b00000000
+};
+
+const uint8_t icon_wifi_16x8[] PROGMEM = {
+  0b00000000, 0b00000000,
+  0b01111111, 0b00000000,
+  0b00000000, 0b00000000,
+  0b00111110, 0b00000000,
+  0b00000000, 0b00000000,
+  0b00011100, 0b00000000,
+  0b00000000, 0b00000000,
+  0b00001000, 0b00000000
 };
 
 const uint8_t icon_fan_on_16x16[] PROGMEM = {
@@ -881,12 +892,16 @@ static void update_icons(int include_menu)
       IPAddress ip = WiFi.localIP();
       if (ip[0] != 0) {
         if (server_running) {
-            u8g2.drawBitmap(4, 2, 1, 8, icon_wifi_8x8);
+            if (setRTC) {
+              u8g2.drawBitmap(4, 2, 2, 8, icon_wifi_16x8);
+            } else {
+              u8g2.drawBitmap(4, 2, 2, 8, icon_wifi_no_rtc_16x8);
+            }
         } else {
-           u8g2.drawBitmap(4, 2, 1, 8, icon_wifi_ip_8x8);
+           u8g2.drawBitmap(4, 2, 2, 8, icon_wifi_ip_16x8);
         }
       } else {
-           u8g2.drawBitmap(4, 2, 1, 8, icon_wifi_no_ip_8x8);
+           u8g2.drawBitmap(4, 2, 2, 8, icon_wifi_no_ip_16x8);
       }
     }
 #endif
@@ -2432,7 +2447,7 @@ static inline void wifi_connect_or_disconnect(int button_down)
             mdns.addServiceRecord((String(cfg.hostname) + " dehumidifier control._http").c_str(),
                         80,
                         MDNSServiceTCP);
-                
+            
             if (!setRTC) {
               if (setTimeRTC()) {
                 setRTC = 1;
