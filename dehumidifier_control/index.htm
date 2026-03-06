@@ -229,7 +229,7 @@ function dewPointC(tC, rh) {
 function bounds(series) {
   let xmin=Infinity,xmax=-Infinity,ymin=Infinity,ymax=-Infinity;
   for (const p of series) {
-    if (!isFinite(p.x) || !isFinite(p.y)) continue;
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
     xmin=Math.min(xmin,p.x); xmax=Math.max(xmax,p.x);
     ymin=Math.min(ymin,p.y); ymax=Math.max(ymax,p.y);
   }

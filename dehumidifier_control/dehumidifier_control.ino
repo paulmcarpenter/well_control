@@ -1939,7 +1939,7 @@ static void show_series_json(WiFiClient &client, const char *pathCsv, int maxPoi
     floatOrNullAndComma(ti2);
     floatOrNullAndComma(hi2);
     floatOrNullAndComma(to2);
-    floatOrNullAndComma(to2);
+    floatOrNullAndComma(ho2);
     n = snprintf(p, m, "%d,%d]", fan2, dehum2);
     p += n;  m -= n;
 
