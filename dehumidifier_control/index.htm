@@ -26,6 +26,7 @@
 <div class='row'>
 <span class='pill' id='fan'>Fan: —</span>
 <span class='pill' id='dehum'>Dehumidifier: —</span>
+<span class='pill on' id='heater' style="display:none">Heater on or cooldown</span>
 <span class='pill' id='nan'>NaNs: —</span>
 <span class='pill' id='dewdelta'>Dew Δ: —</span>
 <span class='pill muted' id='net'>Update: —</span>
@@ -74,6 +75,12 @@ window.configReady = (async function(){
   }
 })();
 
+function setVisible(id, show){
+  const el = $(id);
+  if (!el) return;
+  el.style.display = show ? "" : "none";
+}
+
 let currentChartPath = null;
 let resolveFirstStatus;
 const firstStatusPromise = new Promise((resolve) => { resolveFirstStatus = resolve; });
@@ -121,6 +128,7 @@ function csvPathFromStatusTime(isoLike){
         set('out_dew','Dew point '+j.out.dew.toFixed(1)+'°C');
         setState('fan', 'Fan', j.fan, j.forceFan);
         setState('dehum', 'Dehumidifier', j.dehum, j.forceDehum);
+	    setVisible('heater', !!j.extHeaterOnOrCooldown);
         set('nan','NaNs: '+j.nanCount);
         set('dewdelta','Dew Δ: '+j.dewDelta.toFixed(1)+'°C');
         okCount++;
