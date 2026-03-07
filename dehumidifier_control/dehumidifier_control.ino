@@ -2520,10 +2520,8 @@ void loop() {
 
   if (do_update_chart || counter_disp == 0 || do_update_state) {
     // Get humidity and temperature
-    temp = sht31interior.readTemperature();  // °C
-    humidity = sht31interior.readHumidity();  // %RH
-    temp_ext = sht31exterior.readTemperature();  // °C
-    humidity_ext = sht31exterior.readHumidity();  // %RH
+    sht31interior.readBoth(&temp, &humidity);  // °C, %RH
+    sht31exterior.readBoth(&temp_ext, &humidity_ext);  // °C, %RH
 
     if (isnan(temp) || isnan(humidity) || isnan(temp_ext) || isnan(humidity_ext)) {
 
