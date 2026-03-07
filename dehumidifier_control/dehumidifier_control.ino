@@ -41,6 +41,14 @@ static float temp = NAN;
 static float humidity = NAN;
 static float temp_ext = NAN;
 static float humidity_ext = NAN;
+static bool ext_heater_on = false;
+static long ext_heater_start = 0;
+static constexpr long HEATER_MAX_ON_MS = 6000;
+static constexpr long HEATER_COOLDOWN_MS = 60000;
+
+static bool ext_heater_on_or_cooldown() {
+  return ext_heater_start != 0;
+}
 
 long next_write_to_sd = 0;
 long next_update_state = 0;
@@ -516,6 +524,44 @@ static void printWifiStatus() {
 }
 #endif
 
+const uint8_t icon_heater_on_8x8[] PROGMEM = {
+
+  0b00100010, 
+  0b01000100,
+  0b01000100,
+  0b00100010,
+  0b00100010,
+  0b01000100,
+  0b00000000,
+  0b11111110
+};
+
+const uint8_t icon_heater_cooldown_8x8[] PROGMEM = {
+
+  0b00000000, 
+  0b01000100,
+  0b00000000,
+  0b00100010,
+  0b00000000,
+  0b01000100,
+  0b00000000,
+  0b11111110
+};
+
+const uint8_t icon_heater_off_8x8[] PROGMEM = {
+
+  0b00000000, 
+  0b00000000,
+  0b00000000,
+  0b00000000,
+  0b00000000,
+  0b00000000,
+  0b00000000,
+  0b00000000
+};
+
+
+
 const uint8_t icon_wifi_no_ip_16x8[] PROGMEM = {
 
   0b01100111, 0b00000000,
@@ -842,6 +888,14 @@ static void write_to_sd()
           currentTime.getDayOfMonth()
           );
 
+    float ti = temp;
+    float hi = humidity;
+    float to = temp_ext;
+    float ho = humidity_ext;
+    if (ext_heater_on_or_cooldown()) {
+      ti = hi = to = ho = NAN;
+    }
+
     sprintf(buf, "%4d,%02d,%02d,%02d,%02d,%02d,%f,%f,%f,%f,%d,%d,%d",
           currentTime.getYear(),
           Month2int(currentTime.getMonth()),
@@ -849,7 +903,7 @@ static void write_to_sd()
           currentTime.getHour(),
           currentTime.getMinutes(),
           currentTime.getSeconds(),
-          temp, humidity, temp_ext, humidity_ext,
+          ti, hi, to, ho,
           on_fan, on_dehumidifier,
           nanCount);
     nanCount = 0;
@@ -886,6 +940,12 @@ static void update_icons(int include_menu)
       }
     }
 #endif
+
+  u8g2.drawBitmap(20, 1, 1, 8,
+                  ext_heater_on_or_cooldown() ? 
+                    (ext_heater_on ? icon_heater_on_8x8 : icon_heater_cooldown_8x8)
+                    : icon_heater_off_8x8);
+
     if (cfg.hasFan) {
       u8g2.drawBitmap(110, 2, 2, 16, on_fan ? icon_fan_on_16x16 : icon_fan_off_16x16);
       if (force_fan) {
@@ -1051,6 +1111,13 @@ static void send_404(WiFiClient &client) {
     "Connection: close\r\n");
 }
 
+static void redirect_to_home(WiFiClient &client) {
+    client.println(
+        "HTTP/1.1 303 See Other\r\n"
+        "Location: /\r\n"
+        "Connection: close\r\n");
+}
+
 static void send_500(WiFiClient &client, const char *msg) {
   client.println(
     "HTTP/1.1 500 Internal Server Error\r\n"
@@ -1174,11 +1241,13 @@ static void show_status_json(WiFiClient client)
       "\"in\":{\"t\":%s,\"h\":%s,\"dew\":%s},"
       "\"out\":{\"t\":%s,\"h\":%s,\"dew\":%s},"
       "\"fan\":%s,\"dehum\":%s,\"forceFan\":%s,"
-      "\"forceDehum\":%s,\"nanCount\":%d,\"dewDelta\":%s}\r\n",
+      "\"forceDehum\":%s,\"nanCount\":%d,\"dewDelta\":%s,"
+      "\"extHeaterOnOrCooldown\":%s}\r\n",
       ts.c_str(),
       pa, pb, pc, pd, pe, pf,
       on_fan ? "true" : "false", on_dehumidifier ? "true" : "false", force_fan ? "true" : "false",
-      force_dehumidifier ? "true" : "false", nanCount, pg);
+      force_dehumidifier ? "true" : "false", nanCount, pg,
+      ext_heater_on_or_cooldown() ? "true" : "false");
 
   if (n >= (int)sizeof(buf))
       n = sizeof(buf) - 1; // truncated
@@ -1413,6 +1482,39 @@ static void handle_upload(WiFiClient &client, const String &path) {
   client.print(",\"name\":\"");
   client.print(name);
   client.println("\"}");
+}
+
+static void handle_heater(WiFiClient &client, const String &body) {
+    Serial.print("handle_heater ");
+    Serial.println(body);
+    int eq = body.indexOf("on=");
+    if (eq < 0) { httpText(client, 400, "missing command"); return; }
+
+  String p = body.substring(eq + 3);
+  int amp = p.indexOf('&');
+  const char *response = 0;
+  if (amp >= 0) p = p.substring(0, amp);
+
+    if (p == "on" || p == "1") {
+      if (!ext_heater_start) {
+        ext_heater_on = true;
+        ext_heater_start = millis();
+
+        sht31exterior.heater(true);
+        Serial.println("Turned heater on");
+        response = "Heater turned on";
+      } else {
+        response = "Heater during cooldown";
+      }
+    } else {
+      ext_heater_on = false;
+
+      sht31exterior.heater(false);
+      Serial.println("Turned heater off");
+      response = "Heater turned off";
+    }
+
+  httpText(client, 200, response);
 }
 
 static bool deleteRecursive(const char* path) {
@@ -1985,6 +2087,7 @@ static void handle_web_server()
   WiFiClient client = server.available();   // listen for incoming clients
   bool setConfig = false;
   bool doDelete = false;
+  bool doHeater = false;
 
   if (!client) {
     return;         // Return if no client
@@ -2128,6 +2231,8 @@ static void handle_web_server()
         handle_upload(client, path);
       } else if (path == "/save") {
         setConfig = true;
+      } else if (path == "/heater") {
+        doHeater = true;
       }
 #ifdef ALLOW_DELETE_VIA_WEB
       else if (path.startsWith("/delete")) {
@@ -2140,7 +2245,7 @@ static void handle_web_server()
     }
   }
 
-  if (setConfig || doDelete) {
+  if (setConfig || doDelete || doHeater) {
     // Serial.println("Read body");
     String body = "";
     unsigned long t0 = millis();
@@ -2169,17 +2274,16 @@ static void handle_web_server()
       // Enable turning off of WiFi if necessary.
       next_turn_off_wifi = millis() + 1000 * 60 * cfg.wifiTurnOff;
 
-      // Redirect to home
-      client.println(
-        "HTTP/1.1 303 See Other\r\n"
-        "Location: /\r\n"
-        "Connection: close\r\n");
+      redirect_to_home(client);
     }
 #ifdef ALLOW_DELETE_VIA_WEB
     else if (doDelete) {
       handle_delete(client, body);
     }
 #endif
+    else if (doHeater) {
+      handle_heater(client, body);
+    }
   }
 
   // close the connection:
@@ -2484,6 +2588,20 @@ static inline void wifi_connect_or_disconnect(int button_down)
 }
 
 void loop() {
+
+  if (ext_heater_on) {
+    // Turn off after max on time
+    if ((long)(millis() - ext_heater_start) >= HEATER_MAX_ON_MS) {
+      // Turn off after maximum time
+      ext_heater_on = false;
+      sht31exterior.heater(false);
+    }
+  }
+  if ((long)(millis() - ext_heater_start) >= HEATER_COOLDOWN_MS) {
+    // Reset timer after cooldown
+    ext_heater_start = 0;
+  }
+
 
   if (server_running) {
       // Required for ArduinoMDNS library
