@@ -178,14 +178,7 @@ static inline void setDefaultConfig() {
 static inline void loadConfig() {
   EEPROM.get(EEPROM_CONFIG_ADDR, cfg);
 
-  if (cfg.magic != CFG_MAGIC) {
-    setDefaultConfig();
-    Serial.println("Set default config");
-    EEPROM.put(EEPROM_CONFIG_ADDR, cfg); // write defaults once
-    return;
-  }
-
-  if (cfg.version != CFG_VERSION) {
+  if (cfg.magic != CFG_MAGIC || cfg.version != CFG_VERSION) {
     setDefaultConfig();
     Serial.println("Set default config");
     EEPROM.put(EEPROM_CONFIG_ADDR, cfg); // write defaults once
@@ -195,7 +188,6 @@ static inline void loadConfig() {
   // Ensure hostname is always valid even if EEPROM contains junk.
   sanitizeHostnameInPlace(cfg.hostname, sizeof(cfg.hostname));
 }
-
 
 static void saveConfig() {
   // EEPROM.put() only writes bytes that changed (like update), reducing wear.
