@@ -28,7 +28,7 @@ const char ssid[] = SECRET_SSID;        // your network SSID (name)
 const char pass[] = SECRET_PASS;        // your network password (use for WPA, or use as key for WEP)
 // int keyIndex = 0;                 // your network key index number (needed only for WEP)
 
-int wifi_enabled = 1;
+bool wifi_enabled = true;
 int wifi_status = WL_IDLE_STATUS;
 WiFiServer server(80);
 
@@ -2569,7 +2569,7 @@ static inline void wifi_connect_or_disconnect(int button_down)
   if (button_down != -1) {
       if (!wifi_enabled) {
           Serial.println("Turn on the wifi");
-          wifi_enabled = 1;
+          wifi_enabled = true;
       }
       next_turn_off_wifi = millis() + 1000 * 60 * cfg.wifiTurnOff;
   } else if (wifi_enabled && cfg.wifiTurnOff != 0) {
@@ -2581,7 +2581,7 @@ static inline void wifi_connect_or_disconnect(int button_down)
         server.end();
       }
       WiFi.end();
-      wifi_enabled = 0;
+      wifi_enabled = false;
       server_running = false;
     }
   }
