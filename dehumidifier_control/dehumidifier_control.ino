@@ -964,7 +964,7 @@ static void update_detail_screen()
     u8g2.setFont(u8g2_font_tiny5_tr);
     u8g2.drawStr(2,51,"OUT");
     u8g2.setFont(u8g2_font_5x7_tf);
-    sprintf(buf, "%d.%dC %d%% Dew: %.1f%%", t/10, t%10, (int)humidity_ext, dew);
+    sprintf(buf, "%d.%dC %d%% Dew: %.1fC", t/10, t%10, (int)humidity_ext, dew);
     u8g2.drawStr(2,60,buf);
     // u8g2.drawFrame(0,16,128,48);
     update_icons(1 /* include_menu */);
