@@ -156,6 +156,20 @@ function joinPath(dir, name){
   return dir.replace(/\/+$/,"") + "/" + name;
 }
 
+function updateFileHighlight(){
+  const root = document.getElementById("files");
+  if (!root) return;
+
+	console.log("highlight target:", currentChartPath);
+  for (const el of root.querySelectorAll("[data-path]")) {
+	  console.log("candidate:", el.dataset.path);
+    const isCurrent = (currentChartPath && el.dataset.path === currentChartPath);
+    el.classList.remove("selected", "on", "off");
+    el.classList.add(isCurrent ? "selected" : "off");
+	if (isCurrent) el.classList.add("on");
+  }
+}
+
 async function loadDir(dir){
   const t0 = Date.now();
   try{
@@ -191,7 +205,7 @@ async function loadDir(dir){
 			const tag = "📈";
 
 			html += `
-			  <div class="${cls}" style="display:flex;justify-content:space-between;align-items:center">
+			  <div class="${cls}" data-path="${esc(e.path)}" style="display:flex;justify-content:space-between;align-items:center">
 				<a href="#" style="text-decoration:none;color:inherit;flex:1"
 				   onclick="setSelectedLog('${esc(e.path)}'); return false;">
 				   <span>${tag} ${esc(e.name)}</span>
@@ -558,8 +572,10 @@ async function loadCharts() {
     path = csvPathFromStatusTime(j0.time);            // "/YYYY/MM/DD.CSV"
   }
   currentChartPath = path;
-  const cwd = (document.getElementById('cwd')?.textContent) || "/";
-  loadDir(cwd);
+	updateFileHighlight();
+
+  // const cwd = (document.getElementById('cwd')?.textContent) || "/";
+  // loadDir(cwd);
 
   const urlBase = `/series.json?path=${encodeURIComponent(path)}&max=500`;
   const isTodayMode = (selectedLogPath === null);
