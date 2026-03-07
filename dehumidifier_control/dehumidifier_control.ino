@@ -11,7 +11,7 @@
 #include "RTC.h"
 #include <NTPClient.h>
 #include <EEPROM.h>
-#include <BH1750.h>
+#include <BH1750.h>           // light sensor
 #include "git_version.h"      // Use build.sh to make sure this is correct
 
 // #define USE_MATRIX
