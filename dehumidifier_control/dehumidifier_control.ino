@@ -35,6 +35,13 @@ WiFiServer server(80);
 Adafruit_SHT31 sht31interior = Adafruit_SHT31();
 Adafruit_SHT31 sht31exterior = Adafruit_SHT31();
 
+// Temperature and humidity measurements
+static bool measurements_valid = false;
+static float temp = NAN;
+static float humidity = NAN;
+static float temp_ext = NAN;
+static float humidity_ext = NAN;
+
 long next_write_to_sd = 0;
 long next_update_state = 0;
 long next_turn_off_wifi = 0;
@@ -776,11 +783,7 @@ static void draw_chart(int y_min, int y_max)
   }
 }
 
-bool measurements_valid = false;
-float temp = 0;
-float humidity = 0;
-float temp_ext = 11.3;
-float humidity_ext = 37;
+
 
 static uint32_t getCorrectedRTCUnixTime()
 {
