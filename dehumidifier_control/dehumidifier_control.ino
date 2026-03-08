@@ -893,7 +893,7 @@ static void write_to_sd()
     float to = temp_ext;
     float ho = humidity_ext;
     if (ext_heater_on_or_cooldown()) {
-      ti = hi = to = ho = NAN;
+      to = ho = NAN;
     }
 
     sprintf(buf, "%4d,%02d,%02d,%02d,%02d,%02d,%f,%f,%f,%f,%d,%d,%d",
