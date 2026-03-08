@@ -1371,7 +1371,7 @@ static bool read_line(WiFiClient &client, String &out, unsigned long timeout_ms 
       out += c;
       if (out.length() > 512) return true; // safety
     }
-    delay(1);
+    yield();
   }
   return out.length() > 0;
 }
@@ -1466,7 +1466,7 @@ static void handle_upload(WiFiClient &client, const String &path) {
         send_500(client, "Upload timeout");
         return;
       }
-      delay(1);
+      yield();
     }
   }
 
@@ -2069,7 +2069,7 @@ static void show_series_json(WiFiClient &client, const char *pathCsv, int maxPoi
   client.write((uint8_t*)outbuf, p - outbuf);
 }
 
-static void handle_web_server()
+static bool handle_web_server()
 {
   #ifdef USE_MATRIX
  if (show_ip) {
@@ -2090,7 +2090,7 @@ static void handle_web_server()
   bool doHeater = false;
 
   if (!client) {
-    return;         // Return if no client
+    return false;         // Return if no client
   }
 
   // if you get a client,
@@ -2257,7 +2257,7 @@ static void handle_web_server()
           body += c;
         }
       }
-      delay(1);
+      yield();
     }
     // Serial.println("Done read body");
 
@@ -2289,6 +2289,7 @@ static void handle_web_server()
   // close the connection:
   client.stop();
   Serial.println("client disconnected");
+  return true;
 }
 
 static inline bool update_state()
@@ -2589,6 +2590,8 @@ static inline void wifi_connect_or_disconnect(int button_down)
 
 void loop() {
 
+  long millis_at_start = millis();
+
   if (ext_heater_on) {
     // Turn off after max on time
     if ((long)(millis() - ext_heater_start) >= HEATER_MAX_ON_MS) {
@@ -2602,11 +2605,11 @@ void loop() {
     ext_heater_start = 0;
   }
 
-
+  bool busyWeb = false;
   if (server_running) {
       // Required for ArduinoMDNS library
       mdns.run();
-      handle_web_server();
+      busyWeb = handle_web_server();
   }
 
   int change_screen_state = 0;
@@ -2773,5 +2776,12 @@ void loop() {
     }
   }
 
-  delay(10);
+  // Do not run the loop more than once every 10 ms
+  // Don't delay when serving web pages
+  if (!busyWeb) {
+    long delta = millis() - millis_at_start;
+    if (delta < 10) {
+      delay(10 - delta);
+    }
+  }
 }
