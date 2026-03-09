@@ -2302,7 +2302,7 @@ static inline bool update_state()
 
       int humidityTargetDehumidifier = on_dehumidifier ? cfg.humidityTargetDehumidifierOff : cfg.humidityTargetDehumidifierOn;
       int humidityTargetFan = on_fan ? cfg.humidityTargetFanOff : cfg.humidityTargetFanOn;
-      int dew_point_delta = interior_dew - exterior_dew;
+      float dew_point_delta = interior_dew - exterior_dew;
 
       bool dehumidifierShouldBeOn = false;
       bool fanShouldBeOn = false;
