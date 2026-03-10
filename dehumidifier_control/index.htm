@@ -608,17 +608,17 @@ async function loadCharts() {
   drawOnOff(c0, "RELAYS ON/OFF", onoff);
 	drawLines(c1, "TEMPERATURE (°C)", [
   {label:"Inside",  data:tIn,  color:"#4fc3f7"},   // blue
-  {label:"Outside", data:tOut, color:"#ffb74d"},   // orange
+  {label:"Outside", data:tOut, color:"#8d6e63"},   // brown
 ]);
 
 	drawLines(c2, "HUMIDITY (%)", [
-  {label:"Inside",  data:hIn,  color:"#81c784"},   // green
-  {label:"Outside", data:hOut, color:"#ba68c8"},   // purple
+  {label:"Inside",  data:hIn,  color:"#4fc3f7"},
+  {label:"Outside", data:hOut, color:"#8d6e63"},
 ]);
 
 	drawLines(c3, "DEW POINT (°C)", [
-  {label:"Inside",  data:dIn,  color:"#26c6da"},
-  {label:"Outside", data:dOut, color:"#ef5350"},
+  {label:"Inside",  data:dIn,  color:"#4fc3f7"},
+  {label:"Outside", data:dOut, color:"#8d6e63"},
 ]);
 
 }
