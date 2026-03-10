@@ -179,7 +179,7 @@ static inline void setDefaultConfig() {
   cfg.minTimeOff = 60; // seconds
   cfg.wifiTurnOff = 0; // minutes
   cfg.loggingInterval = 15; // minutes
-  cfg.rtcScalePPM = -31216;
+  cfg.rtcScalePPM = -32417;
   cfg.fanOnlyDewPointDeltaX10 = 15;
   cfg.fanAssistDewPointDeltaX10 = 5;
   // v7 defaults
