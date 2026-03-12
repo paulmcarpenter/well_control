@@ -74,8 +74,13 @@ Adafruit_MCP23X17 mcp;
 
 // SPI for SD card
 #define SPI_CS_PIN 10
+
+// Separate fan and dehumidifier
 #define FAN_PIN 7
 #define DEHUMIDIFIER_PIN 6
+// Desiccant dehumidifier with external humidistat
+#define POWER_PIN 7      // supply power: on its own gives a fan with no dehumidifier action
+#define HUMIDISTAT_PIN 8 // external humidistat: turn on dehumidifier (+ fan)
 
 #define WIFI
 
@@ -103,6 +108,8 @@ struct Config {
   char hostname[32];          // mDNS hostname (no spaces)
   uint8_t hasFan;             // 0/1
   uint8_t hasDehumidifier;    // 0/1
+  // Version 9 below
+  int desiccantDehumidifier;
 };
 
 typedef struct  {
@@ -136,7 +143,7 @@ ConfigLabel configLabels[NUM_CONFIG_LABELS] = {
 uint32_t refRTC = 0;
 
 static constexpr uint32_t CFG_MAGIC = 0xC0FFEE42;
-static constexpr uint16_t CFG_VERSION = 8;
+static constexpr uint16_t CFG_VERSION = 9;
 static constexpr int EEPROM_CONFIG_ADDR = 0;
 
 
@@ -187,12 +194,17 @@ static inline void setDefaultConfig() {
   strncpy(cfg.hostname, "Arduino", sizeof(cfg.hostname)); cfg.hostname[sizeof(cfg.hostname)-1] = 0;
   cfg.hasFan = 1;
   cfg.hasDehumidifier = 1;
+  cfg.desiccantDehumidifier = 0;
 }
 
 
 static inline void loadConfig() {
   EEPROM.get(EEPROM_CONFIG_ADDR, cfg);
 
+  if (cfg.magic == CFG_MAGIC && cfg.version == 8) {
+    cfg.desiccantDehumidifier = 0;
+    saveConfig();
+  } else
   if (cfg.magic != CFG_MAGIC || cfg.version != CFG_VERSION) {
     setDefaultConfig();
     Serial.println("Set default config");
@@ -227,6 +239,8 @@ static void printConfig() {
   Serial.println(cfg.hasFan);
   Serial.print("hasDehumidifier: ");
   Serial.println(cfg.hasDehumidifier);
+  Serial.print("desiccantDehumidifier: ");
+  Serial.println(cfg.desiccantDehumidifier);
 }
 
 
@@ -1670,6 +1684,10 @@ static void show_config(WiFiClient client)
           "<div><input type='checkbox' name='hasDehumidifier' %s></div>"
         "</div>"
         "<div class='row' style='margin-top:10px;align-items:center'>"
+          "<div class='sub' style='flex:1'>Desiccant dehumidifier</div>"
+          "<div><input type='checkbox' name='desiccantDehumidifier' %s></div>"
+        "</div>"
+        "<div class='row' style='margin-top:10px;align-items:center'>"
           "<div class='sub' style='flex:1'>Firmware version</div>"
           "<div class='k'>%08x%s</div>"
         "</div>"
@@ -1678,6 +1696,7 @@ static void show_config(WiFiClient client)
       cfg.hostname,
       cfg.hasFan ? "checked" : "",
       cfg.hasDehumidifier ? "checked" : "",
+      cfg.desiccantDehumidifier ? "checked" : "",
       (int)GIT_COMMIT_ID,
       GIT_DIRTY ? "-dirty" : ""
     );
@@ -1866,6 +1885,7 @@ static void parseConfig(String line)
     // Checkboxes are omitted when unchecked, so we default to 0 and set to 1 if present.
     uint8_t newHasFan = 0;
     uint8_t newHasDehumidifier = 0;
+    uint8_t newDesiccantDehumidifier = 0;
 
     while (*p != 0) {
         String label = "";
@@ -1906,6 +1926,10 @@ static void parseConfig(String line)
             newHasDehumidifier = 1;
             continue;
           }
+          if (label == "desiccantDehumidifier") {
+            newDesiccantDehumidifier = 1;
+            continue;
+          }
 
           // --- Existing numeric fields ---
           int i;
@@ -1923,6 +1947,7 @@ static void parseConfig(String line)
     // Apply checkbox values (unchecked boxes are absent, so remain 0)
     cfg.hasFan = newHasFan;
     cfg.hasDehumidifier = newHasDehumidifier;
+    cfg.desiccantDehumidifier = newDesiccantDehumidifier;
 
     if (!cfg.hasFan) {
       on_fan = false;
@@ -2307,6 +2332,7 @@ static inline bool update_state()
       bool dehumidifierShouldBeOn = false;
       bool fanShouldBeOn = false;
 
+
       if (cfg.hasDehumidifier) {
         dehumidifierShouldBeOn =
             humidity > humidityTargetDehumidifier
@@ -2321,7 +2347,7 @@ static inline bool update_state()
         fanShouldBeOn =
             humidity > humidityTargetFan
             && ( (!dehumidifierShouldBeOn && dew_point_delta > 0)
-                  || dew_point_delta > cfg.fanAssistDewPointDeltaX10 * 0.1);
+                  || (!cfg.desiccantDehumidifier && dew_point_delta > cfg.fanAssistDewPointDeltaX10 * 0.1));
       }
 
       if (on_dehumidifier != dehumidifierShouldBeOn ||
@@ -2726,8 +2752,13 @@ void loop() {
   change_screen_state |= handle_buttons(button_down);
 
   // Control relay
-  digitalWrite(FAN_PIN, on_fan ? LOW : HIGH);
-  digitalWrite(DEHUMIDIFIER_PIN, on_dehumidifier ? LOW : HIGH);
+  if (cfg.desiccantDehumidifier) {
+    digitalWrite(POWER_PIN, (on_fan || on_dehumidifier) ? LOW : HIGH); // power to unit
+    digitalWrite(HUMIDISTAT_PIN, on_dehumidifier ? LOW : HIGH);      // external humidistat
+  } else {
+    digitalWrite(FAN_PIN, on_fan ? LOW : HIGH);
+    digitalWrite(DEHUMIDIFIER_PIN, on_dehumidifier ? LOW : HIGH);
+  }
 
   // Update display
   if (counter_disp == 0 || change_screen_state) {
