@@ -68,9 +68,12 @@ MDNS mdns(udp);
 #define OLED_ADDR 0x3C
 
 Adafruit_MCP23X17 mcp;
-#define BUTTON0_PIN 0   // GPA0
-#define BUTTON1_PIN 1   // GPA1
-#define BUTTON2_PIN 2   // GPA2
+#define BUTTON0_PIN_MCP 0   // GPA0
+#define BUTTON1_PIN_MCP 1   // GPA1
+#define BUTTON2_PIN_MCP 2   // GPA2
+#define BUTTON0_PIN 3
+#define BUTTON1_PIN 4
+#define BUTTON2_PIN 5
 
 // SPI for SD card
 #define SPI_CS_PIN 10
@@ -110,6 +113,7 @@ struct Config {
   uint8_t hasDehumidifier;    // 0/1
   // Version 9 below
   int desiccantDehumidifier;
+  int buttonsOnMCP;           // 1 if the buttons are on an MCP
 };
 
 typedef struct  {
@@ -195,6 +199,7 @@ static inline void setDefaultConfig() {
   cfg.hasFan = 1;
   cfg.hasDehumidifier = 1;
   cfg.desiccantDehumidifier = 0;
+  cfg.buttonsOnMCP = 0;
 }
 
 
@@ -203,6 +208,7 @@ static inline void loadConfig() {
 
   if (cfg.magic == CFG_MAGIC && cfg.version == 8) {
     cfg.desiccantDehumidifier = 0;
+    cfg.buttonsOnMCP = 1;
     saveConfig();
   } else
   if (cfg.magic != CFG_MAGIC || cfg.version != CFG_VERSION) {
@@ -241,6 +247,8 @@ static void printConfig() {
   Serial.println(cfg.hasDehumidifier);
   Serial.print("desiccantDehumidifier: ");
   Serial.println(cfg.desiccantDehumidifier);
+  Serial.print("buttonsOnMCP: ");
+  Serial.println(cfg.buttonsOnMCP);
 }
 
 
@@ -468,19 +476,22 @@ void setup() {
 
   Serial.println("Exterior SHT31 found!");
 
-  // === Buttons
-  // Default address 0x20
-  if (!mcp.begin_I2C(0x20)) {
-    error("MCP23017 not found");
-    while (1);
+  if (cfg.buttonsOnMCP) {
+    // e.g. bunker shed
+    if (!mcp.begin_I2C(0x20)) {
+      error("MCP23017 not found");
+      while (1);
+    }
+    Serial.println("MCP23017 ready");
+    mcp.pinMode(BUTTON0_PIN_MCP, INPUT_PULLUP);
+    mcp.pinMode(BUTTON1_PIN_MCP, INPUT_PULLUP);
+    mcp.pinMode(BUTTON2_PIN_MCP, INPUT_PULLUP);
+  } else {
+    // e.g. shed
+    mcp.pinMode(BUTTON0_PIN, INPUT_PULLUP);
+    mcp.pinMode(BUTTON1_PIN, INPUT_PULLUP);
+    mcp.pinMode(BUTTON2_PIN, INPUT_PULLUP);   
   }
-
-  Serial.println("MCP23017 ready");
-
-  // Set button pin as input with pullup
-  mcp.pinMode(BUTTON0_PIN, INPUT_PULLUP);
-  mcp.pinMode(BUTTON1_PIN, INPUT_PULLUP);
-  mcp.pinMode(BUTTON2_PIN, INPUT_PULLUP);
   // ===
 
   // Initialize SD card
@@ -2395,10 +2406,18 @@ static uint8_t stableReadMask()
 
 static int readButtonsDebounced()
 {
-  uint16_t gpio = stableReadMask();
-  bool p0 = !(gpio & (1 << BUTTON0_PIN));
-  bool p1 = !(gpio & (1 << BUTTON1_PIN));
-  bool p2 = !(gpio & (1 << BUTTON2_PIN));
+  bool p0, p1, p2;
+  if (cfg.buttonsOnMCP) {
+    // On I2C bus, be somewhat robust to glitches
+    uint16_t gpio = stableReadMask();
+    p0 = !(gpio & (1 << BUTTON0_PIN_MCP));
+    p1 = !(gpio & (1 << BUTTON1_PIN_MCP));
+    p2 = !(gpio & (1 << BUTTON2_PIN_MCP));
+  } else {
+    p0 = digitalRead(BUTTON0_PIN);
+    p1 = digitalRead(BUTTON1_PIN);
+    p2 = digitalRead(BUTTON2_PIN);
+  }
 
   int sum = (int)p0 + (int)p1 + (int)p2;
 
