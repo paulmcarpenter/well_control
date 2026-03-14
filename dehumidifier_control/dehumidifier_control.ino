@@ -3,6 +3,7 @@
 #include <WiFiUdp.h>
 #include <ArduinoMDNS.h>
 #include "arduino_secrets.h"
+#include "initial_config.h"
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SHT31.h>     // temperature and humidity
@@ -196,10 +197,10 @@ static inline void setDefaultConfig() {
   // v7 defaults
   strncpy(cfg.description, "Arduino", sizeof(cfg.description)); cfg.description[sizeof(cfg.description)-1] = 0;
   strncpy(cfg.hostname, "Arduino", sizeof(cfg.hostname)); cfg.hostname[sizeof(cfg.hostname)-1] = 0;
-  cfg.hasFan = 1;
-  cfg.hasDehumidifier = 1;
-  cfg.desiccantDehumidifier = 0;
-  cfg.buttonsOnMCP = 0;
+  cfg.hasFan = HAS_FAN;
+  cfg.hasDehumidifier = HAS_DEHUMIDIFIER;
+  cfg.desiccantDehumidifier = DESICCANT_DEHUMIDIFIER;
+  cfg.buttonsOnMCP = BUTTONS_ON_MCP;
 }
 
 
