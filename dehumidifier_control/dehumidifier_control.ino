@@ -437,6 +437,9 @@ void setup() {
   Serial.print("Effective ID: 0x");
   Serial.println(GIT_COMMIT_ID_EFFECTIVE, HEX);
 
+  loadConfig();
+  printConfig();
+
    // Initialize display
 
   Wire.begin();
@@ -502,8 +505,6 @@ void setup() {
   next_update_chart = millis();
   next_update_rtc_time = 0; // need to set it first
 
-    loadConfig();
-    printConfig();
 
   next_turn_off_wifi = millis() + 1000 * 60 * cfg.wifiTurnOff;
 
