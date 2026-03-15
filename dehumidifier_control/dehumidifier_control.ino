@@ -380,6 +380,7 @@ static void updateTimeRTC() {
 static void message(const char *msgStr) {
     Serial.println(msgStr);
 
+   u8g2.clearBuffer(); 
     u8g2.setFont(u8g2_font_5x7_tf);
     String line = "";
     String word = "";
