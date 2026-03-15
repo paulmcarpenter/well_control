@@ -496,6 +496,7 @@ void setup() {
   // ===
 
   // Initialize SD card
+  message("Initialize SD card...");
   if (!SD.begin(SPI_CS_PIN))
   {
     error("SD initialization failed!");
