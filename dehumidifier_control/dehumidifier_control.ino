@@ -489,9 +489,9 @@ void setup() {
     mcp.pinMode(BUTTON2_PIN_MCP, INPUT_PULLUP);
   } else {
     // e.g. shed
-    mcp.pinMode(BUTTON0_PIN, INPUT_PULLUP);
-    mcp.pinMode(BUTTON1_PIN, INPUT_PULLUP);
-    mcp.pinMode(BUTTON2_PIN, INPUT_PULLUP);   
+    pinMode(BUTTON0_PIN, INPUT_PULLUP);
+    pinMode(BUTTON1_PIN, INPUT_PULLUP);
+    pinMode(BUTTON2_PIN, INPUT_PULLUP);   
   }
   // ===
 
