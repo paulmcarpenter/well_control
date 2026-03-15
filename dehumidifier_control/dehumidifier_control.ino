@@ -2417,9 +2417,9 @@ static int readButtonsDebounced()
     p1 = !(gpio & (1 << BUTTON1_PIN_MCP));
     p2 = !(gpio & (1 << BUTTON2_PIN_MCP));
   } else {
-    p0 = digitalRead(BUTTON0_PIN);
-    p1 = digitalRead(BUTTON1_PIN);
-    p2 = digitalRead(BUTTON2_PIN);
+    p0 = !digitalRead(BUTTON0_PIN);
+    p1 = !digitalRead(BUTTON1_PIN);
+    p2 = !digitalRead(BUTTON2_PIN);
   }
 
   int sum = (int)p0 + (int)p1 + (int)p2;
