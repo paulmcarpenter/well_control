@@ -58,6 +58,9 @@ long next_update_chart = 0;
 long next_update_rtc_time = 0;
 bool setRTC = false;
 
+int ntfyLastSentYday = -1;
+bool ntfyHumidityLatched = false;
+
 WiFiUDP udp;
 MDNS mdns(udp);
 
@@ -1804,8 +1807,11 @@ auto row = [&](int idx) {
   client.println("</div>");
   // --- Actions ---
   client.println("<div class='row' style='margin-top:14px'>"
-                 "<button class='btn' type='submit'>Save</button>"
-                 "<a class='btn' href='/'>Cancel</a>"
+                 "<button class='btn' type='submit'>Save</button>");
+  if (!ntfyCanSendToday()) {
+     client.println("<button class='btn' type='submit' name='resetNtfyNow' value='1'>Save + Reset ntfy</button>");
+  }
+  client.println("<a class='btn' href='/'>Cancel</a>"
                  "</div>"
                  "</form>"
                   "</div></body></html>");
@@ -1962,6 +1968,10 @@ static void parseConfig(String line)
             decoded.toCharArray(cfg.ntfyServer, sizeof(cfg.ntfyServer));
             continue;
           }
+          if (label == "resetNtfyNow") {
+            resetNtfyDailyLimit();
+            continue;
+          };
           if (label == "ntfyTopic") {
             valstr.toCharArray(cfg.ntfyTopic, sizeof(cfg.ntfyTopic));
             continue;
@@ -2676,6 +2686,167 @@ static inline void wifi_connect_or_disconnect(int button_down)
   }
 }
 
+struct ParsedNtfyServer {
+  bool useTls;
+  uint16_t port;
+  char host[64];
+  char basePath[64];
+};
+
+static bool parseNtfyServer(const char *server, struct ParsedNtfyServer &parsed) {
+  if (server == nullptr || server[0] == 0) return false;
+
+  String s = String(server);
+  s.trim();
+  if (s.length() == 0) return false;
+
+  parsed.useTls = true;
+  parsed.port = 443;
+
+  if (s.startsWith("https://")) {
+    s.remove(0, 8);
+    parsed.useTls = true;
+    parsed.port = 443;
+  } else if (s.startsWith("http://")) {
+    s.remove(0, 7);
+    parsed.useTls = false;
+    parsed.port = 80;
+  }
+
+  int slash = s.indexOf('/');
+  String hostPort = slash >= 0 ? s.substring(0, slash) : s;
+  String path = slash >= 0 ? s.substring(slash) : "/";
+  if (!path.endsWith("/")) path += "/";
+
+  int colon = hostPort.indexOf(':');
+  String host = colon >= 0 ? hostPort.substring(0, colon) : hostPort;
+  String portStr = colon >= 0 ? hostPort.substring(colon + 1) : "";
+
+  host.trim();
+  path.trim();
+  if (host.length() == 0 || path.length() == 0) return false;
+  if (host.length() >= (int)sizeof(parsed.host) || path.length() >= (int)sizeof(parsed.basePath)) return false;
+
+  host.toCharArray(parsed.host, sizeof(parsed.host));
+  path.toCharArray(parsed.basePath, sizeof(parsed.basePath));
+
+  if (portStr.length() > 0) {
+    int port = portStr.toInt();
+    if (port <= 0 || port > 65535) return false;
+    parsed.port = (uint16_t)port;
+  }
+
+  return true;
+}
+
+static bool ntfyPublishWithClient(Client &client, const ParsedNtfyServer &server, float currentHumidity) {
+  RTCTime now = getCorrectedRTCTime();
+  float dew = calc_dew_point(temp, humidity);
+  char body[256];
+  snprintf(body, sizeof(body),
+           "%s humidity %.1f%% exceeded threshold %d%% at %04d-%02d-%02d %02d:%02d:%02d. Dew point %.1fC.",
+           cfg.description[0] ? cfg.description : cfg.hostname,
+           currentHumidity, cfg.ntfyHumidityThreshold,
+           now.getYear(), Month2int(now.getMonth()), now.getDayOfMonth(),
+           now.getHour(), now.getMinutes(), now.getSeconds(), dew);
+
+  const int contentLength = strlen(body);
+  client.print("POST ");
+  client.print(server.basePath);
+  client.print(cfg.ntfyTopic);
+  client.println(" HTTP/1.1");
+  client.print("Host: ");
+  client.println(server.host);
+  client.println("User-Agent: UNO-R4-Dehumidifier/1.0");
+  client.println("Content-Type: text/plain; charset=utf-8");
+  client.println("Title: Dehumidifier humidity alert");
+  client.println("Priority: high");
+  client.println("Tags: warning,droplet");
+  client.print("Content-Length: ");
+  client.println(contentLength);
+  client.println("Connection: close");
+  client.println();
+  client.write((const uint8_t*)body, contentLength);
+
+  unsigned long deadline = millis() + 8000;
+  String statusLine;
+  while (millis() < deadline) {
+    if (client.available()) {
+      statusLine = client.readStringUntil('\n');
+      break;
+    }
+    if (!client.connected()) break;
+    delay(10);
+  }
+
+  statusLine.trim();
+  Serial.print("ntfy status: ");
+  Serial.println(statusLine);
+  return statusLine.startsWith("HTTP/1.1 200") || statusLine.startsWith("HTTP/1.1 202");
+}
+
+int dayOfYearId(const RTCTime &t)
+{
+  return t.getDayOfMonth() + 50 * Month2int(t.getMonth());
+}
+
+static bool ntfyCanSendToday() {
+  RTCTime now = getCorrectedRTCTime();
+  return dayOfYearId(now) != ntfyLastSentYday;
+}
+
+static void resetNtfyDailyLimit() {
+  ntfyLastSentYday = -1;
+  ntfyHumidityLatched = false;
+}
+
+static bool ntfyPublishAlert(float currentHumidity) {
+  if (cfg.ntfyTopic[0] == 0) return false;
+
+  ParsedNtfyServer server;
+  if (!parseNtfyServer(cfg.ntfyServer, server)) {
+    Serial.println("ntfy: invalid server URL");
+    return false;
+  }
+
+  if (server.useTls) {
+    WiFiSSLClient ssl;
+    ssl.setTimeout(8000);
+    if (!ssl.connect(server.host, server.port)) {
+      Serial.println("ntfy: TLS connect failed");
+      return false;
+    }
+    return ntfyPublishWithClient(ssl, server, currentHumidity);
+  }
+
+  WiFiClient plain;
+  plain.setTimeout(8000);
+  if (!plain.connect(server.host, server.port)) {
+    Serial.println("ntfy: connect failed");
+    return false;
+  }
+  return ntfyPublishWithClient(plain, server, currentHumidity);
+}
+
+static void maybeSendNtfyHumidityAlert() {
+  if (!isfinite(humidity)) return;
+
+  if (humidity < cfg.humidityTargetDehumidifierOff) {
+    ntfyHumidityLatched = false;
+  }
+
+  if (cfg.ntfyHumidityThreshold <= 0) return;
+  if (cfg.ntfyTopic[0] == 0) return;
+  if (humidity <= cfg.ntfyHumidityThreshold) return;
+  if (ntfyHumidityLatched) return;
+  if (!ntfyCanSendToday()) return;
+
+  if (ntfyPublishAlert(humidity)) {
+    ntfyHumidityLatched = true;
+    ntfyLastSentYday = dayOfYearId(getCorrectedRTCTime());
+  }
+}
+
 void loop() {
 
   long millis_at_start = millis();
@@ -2772,6 +2943,7 @@ void loop() {
       // Normal: we have measurements
       measurements_valid = true;
       timeOfFirstNaN = 0;
+      maybeSendNtfyHumidityAlert();
     }
   }
 
