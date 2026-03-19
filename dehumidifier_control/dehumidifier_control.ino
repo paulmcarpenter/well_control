@@ -2759,7 +2759,9 @@ static bool ntfyPublishWithClient(Client &client, const ParsedNtfyServer &server
   client.println(server.host);
   client.println("User-Agent: UNO-R4-Dehumidifier/1.0");
   client.println("Content-Type: text/plain; charset=utf-8");
-  client.println("Title: Dehumidifier humidity alert");
+  client.print("Title: ");
+  client.print(cfg.description);
+  client.println(" humidity alert");
   client.println("Priority: high");
   client.println("Tags: warning,droplet");
   client.print("Content-Length: ");
