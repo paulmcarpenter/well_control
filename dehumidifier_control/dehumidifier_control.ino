@@ -529,6 +529,8 @@ void setup() {
     digitalWrite(DEHUMIDIFIER_PIN, HIGH); // off
 
     lightMeter.begin();
+
+    init_chart();
 }
 
 #if 0
@@ -752,25 +754,15 @@ bool last_on_dehumidifier = false;
 #define CHART_X_MIN 19
 #define CHART_LEN 72
 
-float temp_chart[CHART_LEN] = {
-  NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN,
-  NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN,
-  NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN,
-  NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN,
-  NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN,
-  NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN,
-  NAN, NAN, NAN, NAN, NAN, NAN
-};
+float temp_chart[CHART_LEN];
+float humidity_chart[CHART_LEN];
 
-float humidity_chart[CHART_LEN] = {
-  NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN,
-  NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN,
-  NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN,
-  NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN,
-  NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN,
-  NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN,
-  NAN, NAN, NAN, NAN, NAN, NAN
-};
+static inline void init_chart()
+{
+  for(int i=0; i<CHART_LEN; i++) {
+    temp_chart[i] = humidity_chart[i] = NAN;
+  }
+}
 
 int chart_pos = 0;
 static inline void update_chart(float temp, float humidity)
