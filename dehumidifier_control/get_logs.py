@@ -7,16 +7,17 @@ import os
 from datetime import date
 import json
 
+arduino_url = 'http://192.168.10.232'
+logpath = 'logs/bunker'
 
-os.makedirs('logs/', exist_ok = True)
+os.makedirs(f'{logpath}/', exist_ok = True)
 have = []
-if os.path.exists('logs/have.txt'):
-    with open('logs/have.txt', 'r') as fp:
+if os.path.exists(f'{logpath}/have.txt'):
+    with open(f'{logpath}/have.txt', 'r') as fp:
         for line in fp:
             have.append(line.strip())
 
 
-arduino_url = 'http://192.168.10.232'
 
 def find_csvs(formats, prefix):
     url = f'{arduino_url}/list.json?dir={prefix}'
@@ -44,10 +45,10 @@ print(f'todays_file = {todays_file}')
 
 for csv in find_csvs(('20[0-9][0-9]', '[0-1][0-9]', '[0-2][0-9]\.CSV'), ''):
     dirs, leafname = csv.rsplit('/',1)
-    os.makedirs(f'logs/{dirs}', exist_ok = True)
+    os.makedirs(f'{logpath}/{dirs}', exist_ok = True)
     print(f'Fetch {csv}')
     with urllib.request.urlopen(f'{arduino_url}/{csv}') as response:
-        with open(f'logs/{dirs}/{leafname}', 'wb') as binary_file:
+        with open(f'{logpath}/{dirs}/{leafname}', 'wb') as binary_file:
             binary_file.write(response.read())
 
     # Mark that we have this file
@@ -64,7 +65,7 @@ for csv in find_csvs(('20[0-9][0-9]', '[0-1][0-9]', '[0-2][0-9]\.CSV'), ''):
             have.append(prev_month)
 
 # Write out have
-with open('logs/have.txt', 'w') as fp:
+with open(f'{logpath}/have.txt', 'w') as fp:
     for line in have:
         print(line, file=fp)
 
