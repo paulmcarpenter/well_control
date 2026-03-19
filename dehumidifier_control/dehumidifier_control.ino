@@ -115,6 +115,10 @@ struct Config {
   // Version 9 below
   int desiccantDehumidifier;
   int buttonsOnMCP;           // 1 if the buttons are on an MCP
+  // Version 10 below
+  int ntfyHumidityThreshold;
+  char ntfyServer[96];
+  char ntfyTopic[64];
 };
 
 typedef struct  {
@@ -128,7 +132,7 @@ typedef struct  {
 
 Config cfg;
 
-#define NUM_CONFIG_LABELS 13
+#define NUM_CONFIG_LABELS 14
 ConfigLabel configLabels[NUM_CONFIG_LABELS] = {
   { "Light threshold to turn on", "lightThresholdOn", "light_threshold_on", &cfg.lightThresholdOn, 0, 16383 },
   { "Light threshold to turn off", "lightThresholdOff", "light_threshold_off", &cfg.lightThresholdOff, 0, 16383 },
@@ -143,12 +147,13 @@ ConfigLabel configLabels[NUM_CONFIG_LABELS] = {
   { "RTC scale adjustment (ppm)", "rtcScalePPM", "rtcscale_ppm", &cfg.rtcScalePPM, -1000000, 1000000 },
   { "Run only the fan if difference in dew point greater than", "fanOnlyDewPointDeltaX10", "fan_only_dew_point_delta_x10", &cfg.fanOnlyDewPointDeltaX10, 0, 50 },
   { "Run fan assist if difference in dew point greater than", "fanAssistDewPointDeltaX10", "fan_assist_dew_point_delta_x10", &cfg.fanAssistDewPointDeltaX10, 0, 50 },
+  { "Humidity to raise ntfy alert", "ntfyHumidityThreshold", "ntfy_humidity_threshold", &cfg.ntfyHumidityThreshold, 0, 100},
 };
 
 uint32_t refRTC = 0;
 
 static constexpr uint32_t CFG_MAGIC = 0xC0FFEE42;
-static constexpr uint16_t CFG_VERSION = 9;
+static constexpr uint16_t CFG_VERSION = 10;
 static constexpr int EEPROM_CONFIG_ADDR = 0;
 
 
@@ -194,13 +199,17 @@ static inline void setDefaultConfig() {
   cfg.rtcScalePPM = -32417;
   cfg.fanOnlyDewPointDeltaX10 = 15;
   cfg.fanAssistDewPointDeltaX10 = 5;
-  // v7 defaults
   strncpy(cfg.description, "Arduino", sizeof(cfg.description)); cfg.description[sizeof(cfg.description)-1] = 0;
   strncpy(cfg.hostname, "Arduino", sizeof(cfg.hostname)); cfg.hostname[sizeof(cfg.hostname)-1] = 0;
   cfg.hasFan = HAS_FAN;
   cfg.hasDehumidifier = HAS_DEHUMIDIFIER;
+  // Version 9
   cfg.desiccantDehumidifier = DESICCANT_DEHUMIDIFIER;
   cfg.buttonsOnMCP = BUTTONS_ON_MCP;
+  // Version 10
+  cfg.ntfyHumidityThreshold = 80;
+  strncpy(cfg.ntfyServer, "https://ntfy.sh", sizeof(cfg.ntfyServer)); cfg.ntfyServer[sizeof(cfg.ntfyServer)-1] = 0;
+  strncpy(cfg.ntfyTopic, DEFAULT_NTFY_TOPIC, sizeof(cfg.ntfyTopic)); cfg.ntfyTopic[sizeof(cfg.ntfyTopic)-1] = 0;
 }
 
 
@@ -210,8 +219,18 @@ static inline void loadConfig() {
   if (cfg.magic == CFG_MAGIC && cfg.version == 8) {
     cfg.desiccantDehumidifier = 0;
     cfg.buttonsOnMCP = 1;
+    cfg.version = 9;
     saveConfig();
-  } else
+  }
+
+  if (cfg.magic == CFG_MAGIC && cfg.version == 9) {
+    cfg.ntfyHumidityThreshold = 80;
+    strncpy(cfg.ntfyServer, "https://ntfy.sh", sizeof(cfg.ntfyServer)); cfg.ntfyServer[sizeof(cfg.ntfyServer)-1] = 0;
+    strncpy(cfg.ntfyTopic, DEFAULT_NTFY_TOPIC, sizeof(cfg.ntfyTopic)); cfg.ntfyTopic[sizeof(cfg.ntfyTopic)-1] = 0;
+    cfg.version = 10;
+    saveConfig();
+  }
+
   if (cfg.magic != CFG_MAGIC || cfg.version != CFG_VERSION) {
     setDefaultConfig();
     Serial.println("Set default config");
@@ -221,6 +240,8 @@ static inline void loadConfig() {
 
   // Ensure hostname is always valid even if EEPROM contains junk.
   sanitizeHostnameInPlace(cfg.hostname, sizeof(cfg.hostname));
+  cfg.ntfyTopic[sizeof(cfg.ntfyTopic)-1] = 0;
+  cfg.ntfyServer[sizeof(cfg.ntfyServer)-1] = 0;
 }
 
 static void saveConfig() {
@@ -250,6 +271,10 @@ static void printConfig() {
   Serial.println(cfg.desiccantDehumidifier);
   Serial.print("buttonsOnMCP: ");
   Serial.println(cfg.buttonsOnMCP);
+  Serial.print("ntfyServer: ");
+  Serial.println(cfg.ntfyServer);
+  Serial.print("ntfyTopic: ");
+  Serial.println(cfg.ntfyTopic);
 }
 
 
@@ -1168,10 +1193,12 @@ static void json_escape(char *out, const char *s, int n) {
 void show_config_json(WiFiClient &client) {
   char hostname_escaped[64];
   char description_escaped[96];
+  char ntfy_server_escaped[64];
   char buf[2048];
 
   json_escape(description_escaped, cfg.description, sizeof(description_escaped));
   json_escape(hostname_escaped, cfg.hostname, sizeof(hostname_escaped));
+  json_escape(ntfy_server_escaped, cfg.ntfyServer, sizeof(ntfy_server_escaped));
 
   int n = snprintf(buf, sizeof(buf),
       "HTTP/1.1 200 OK\r\n"
@@ -1196,6 +1223,8 @@ void show_config_json(WiFiClient &client) {
       ",\"rtcScalePPM\":%d"
       ",\"fanOnlyDewPointDeltaX10\":%d"
       ",\"fanAssistDewPointDeltaX10\":%d\r\n"
+      ",\"ntfyServer\":\"%s\""
+      ",\"ntfyTopic\":\"%s\""
       ",\"gitCommitId\":\"%08x\"\r\n"
       ",\"gitDirty\":%s}\r\n",
       description_escaped,
@@ -1215,6 +1244,8 @@ void show_config_json(WiFiClient &client) {
       cfg.rtcScalePPM,
       cfg.fanOnlyDewPointDeltaX10,
       cfg.fanAssistDewPointDeltaX10,
+      ntfy_server_escaped,
+      cfg.ntfyTopic,
       (int)GIT_COMMIT_ID,
       GIT_DIRTY ? "true" : "false");
 
@@ -1690,6 +1721,14 @@ static void show_config(WiFiClient client)
           "<div><input type='checkbox' name='desiccantDehumidifier' %s></div>"
         "</div>"
         "<div class='row' style='margin-top:10px;align-items:center'>"
+          "<div class='sub' style='flex:1'>ntfy server</div>"
+          "<div><input type='text' name='ntfyServer' maxlength='95' value='%s' placeholder='https://ntfy.sh/'></div>"
+        "</div>"
+        "<div class='row' style='margin-top:10px;align-items:center'>"
+          "<div class='sub' style='flex:1'>ntfy topic</div>"
+          "<div><input type='text' name='ntfyTopic' maxlength='63' value='%s' placeholder='my-secret-topic'></div>"
+        "</div>"
+        "<div class='row' style='margin-top:10px;align-items:center'>"
           "<div class='sub' style='flex:1'>Firmware version</div>"
           "<div class='k'>%08x%s</div>"
         "</div>"
@@ -1699,6 +1738,8 @@ static void show_config(WiFiClient client)
       cfg.hasFan ? "checked" : "",
       cfg.hasDehumidifier ? "checked" : "",
       cfg.desiccantDehumidifier ? "checked" : "",
+      cfg.ntfyServer,
+      cfg.ntfyTopic,
       (int)GIT_COMMIT_ID,
       GIT_DIRTY ? "-dirty" : ""
     );
@@ -1734,6 +1775,7 @@ auto row = [&](int idx) {
   row(3); // humidityTargetFanOff
   row(4); // humidityTargetDehumidifierOn
   row(5); // humidityTargetDehumidifierOff
+  row(13); // ntfyHumidityThreshold
   client.println("</div>");
 
   client.println("<div class='card' style='margin-top:14px'>"
@@ -1913,6 +1955,16 @@ static void parseConfig(String line)
           // --- New fields ---
           if (label == "description") {
             valstr.toCharArray(cfg.description, sizeof(cfg.description));
+            continue;
+          }
+          if (label == "ntfyServer") {
+            String decoded = urlDecode(valstr);
+            decoded.toCharArray(cfg.ntfyServer, sizeof(cfg.ntfyServer));
+            continue;
+          }
+          if (label == "ntfyTopic") {
+            valstr.toCharArray(cfg.ntfyTopic, sizeof(cfg.ntfyTopic));
+            continue;
           }
           if (label == "hostname") {
             String decoded = urlDecode(valstr);
@@ -1920,15 +1972,15 @@ static void parseConfig(String line)
             sanitizeHostnameInPlace(cfg.hostname, sizeof(cfg.hostname));
             continue;
           }
-          if (label == "hasFan") {
+          else if (label == "hasFan") {
             newHasFan = 1;
             continue;
           }
-          if (label == "hasDehumidifier") {
+          else if (label == "hasDehumidifier") {
             newHasDehumidifier = 1;
             continue;
           }
-          if (label == "desiccantDehumidifier") {
+          else if (label == "desiccantDehumidifier") {
             newDesiccantDehumidifier = 1;
             continue;
           }
