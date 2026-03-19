@@ -1,3 +1,3 @@
 #! /bin/bash
 
-curl -X POST -d "path=/1999" http://bunker.local/delete
+curl -X POST -d "path=/TRASHE~1" http://shed.local/delete

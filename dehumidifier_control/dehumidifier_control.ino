@@ -752,7 +752,7 @@ bool last_on_fan = false; // write to SD whenever values change
 bool last_on_dehumidifier = false;
 
 #define CHART_X_MIN 19
-#define CHART_LEN 72
+#define CHART_LEN 80
 
 float temp_chart[CHART_LEN];
 float humidity_chart[CHART_LEN];
@@ -823,31 +823,26 @@ static void draw_data(int y_min, int y_max, const float *data, int x_skip, int *
 static void draw_chart(int y_min, int y_max)
 {
   // Temperature chart
+  int y_mid = (y_min + y_max) / 2;
   int min_temp, max_temp;
-  draw_data(y_min, y_max, temp_chart, 1, &min_temp, &max_temp);
+  draw_data(y_min, y_mid-1, temp_chart, 1, &min_temp, &max_temp);
  
   char buf[10];
-  u8g2.setFont(u8g2_font_5x7_tf);
+  u8g2.setFont(u8g2_font_4x6_tf);
   sprintf(buf, "%dC", max_temp);
-  u8g2.drawStr(CHART_X_MIN - 16,y_min+3, buf);
+  u8g2.drawStr(CHART_X_MIN - 16,y_min+7-1, buf);
   sprintf(buf, "%dC", min_temp);
-  u8g2.drawStr(CHART_X_MIN - 16,y_max+3, buf);
-  for(int x = CHART_X_MIN-14; x < CHART_X_MIN - 4; x++) {
-    u8g2.drawPixel(x, (y_min + y_max) / 2);
-  }
+  u8g2.drawStr(CHART_X_MIN - 16,y_mid, buf);
 
   // Humidity chart
   int min_humidity, max_humidity;
-  draw_data(y_min, y_max, humidity_chart, 3, &min_humidity, &max_humidity);
+  draw_data(y_mid+1, y_max, humidity_chart, 1, &min_humidity, &max_humidity);
  
-  u8g2.setFont(u8g2_font_5x7_tf);
+  u8g2.setFont(u8g2_font_4x6_tf);
   sprintf(buf, "%d%%", max_humidity);
-  u8g2.drawStr(CHART_X_MIN + CHART_LEN+1, y_min+3, buf);
+  u8g2.drawStr(CHART_X_MIN - 16, y_mid+7, buf);
   sprintf(buf, "%d%%", min_humidity);
-  u8g2.drawStr(CHART_X_MIN + CHART_LEN+1, y_max+3, buf);
-  for(int x = CHART_X_MIN+CHART_LEN + 4; x < CHART_X_MIN+CHART_LEN + 13; x += 2) {
-    u8g2.drawPixel(x, (y_min + y_max) / 2);
-  }
+  u8g2.drawStr(CHART_X_MIN - 16, y_max+1, buf);
 }
 
 
@@ -1008,7 +1003,7 @@ static void update_main_screen()
     sprintf(buf, "Out: %d.%dC %d%%", t/10, t%10, (int)humidity_ext);
     u8g2.drawStr(12,63,buf);
 
-    draw_chart(30, 47);
+    draw_chart(27, 53);
     // u8g2.drawFrame(0,16,128,48);
     update_icons(1 /* include_menu*/);
     u8g2.sendBuffer();
