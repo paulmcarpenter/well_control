@@ -87,7 +87,7 @@ Adafruit_MCP23X17 mcp;
 #define DEHUMIDIFIER_PIN 6
 // Desiccant dehumidifier with external humidistat
 #define POWER_PIN 7      // supply power: on its own gives a fan with no dehumidifier action
-#define HUMIDISTAT_PIN 8 // external humidistat: turn on dehumidifier (+ fan)
+#define HUMIDISTAT_PIN 6 // external humidistat: turn on dehumidifier (+ fan)
 
 #define WIFI
 
