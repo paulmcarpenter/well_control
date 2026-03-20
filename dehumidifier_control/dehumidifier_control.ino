@@ -42,6 +42,7 @@ static float temp = NAN;
 static float humidity = NAN;
 static float temp_ext = NAN;
 static float humidity_ext = NAN;
+static float lux = -1;
 static bool ext_heater_on = false;
 static long ext_heater_start = 0;
 static constexpr long HEATER_MAX_ON_MS = 6000;
@@ -1293,12 +1294,14 @@ static void show_status_json(WiFiClient client)
       "\"out\":{\"t\":%s,\"h\":%s,\"dew\":%s},"
       "\"fan\":%s,\"dehum\":%s,\"forceFan\":%s,"
       "\"forceDehum\":%s,\"nanCount\":%d,\"dewDelta\":%s,"
-      "\"extHeaterOnOrCooldown\":%s}\r\n",
+      "\"extHeaterOnOrCooldown\":%s,"
+      "\"lux\":%.2f}\r\n",
       ts.c_str(),
       pa, pb, pc, pd, pe, pf,
       on_fan ? "true" : "false", on_dehumidifier ? "true" : "false", force_fan ? "true" : "false",
       force_dehumidifier ? "true" : "false", nanCount, pg,
-      ext_heater_on_or_cooldown() ? "true" : "false");
+      ext_heater_on_or_cooldown() ? "true" : "false",
+      lux);
 
   if (n >= (int)sizeof(buf))
       n = sizeof(buf) - 1; // truncated
@@ -3025,7 +3028,7 @@ void loop() {
   // Update display
   if (counter_disp == 0 || change_screen_state) {
 
-     float lux = lightMeter.readLightLevel();
+      lux = lightMeter.readLightLevel();
       
       if (display_on && lux < cfg.lightThresholdOff) {
         Serial.print(lux);
