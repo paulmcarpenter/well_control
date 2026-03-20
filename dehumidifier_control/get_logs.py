@@ -7,7 +7,7 @@ import os
 from datetime import date
 import json
 
-for hostname in ('bunker',):
+for hostname in ('bunker','shed'):
     arduino_url = f'http://{hostname}.local'
     logpath = f'logs/{hostname}'
 
