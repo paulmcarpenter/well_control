@@ -7,7 +7,7 @@ import os
 from datetime import date
 import json
 
-arduino_url = 'http://192.168.10.232'
+arduino_url = 'http://bunker.local'
 logpath = 'logs/bunker'
 
 os.makedirs(f'{logpath}/', exist_ok = True)
