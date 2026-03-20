@@ -131,26 +131,27 @@ typedef struct  {
   int *valptr;          // pointer to the variable
   int minval;
   int maxval;
+  bool isX10;
 } ConfigLabel;
 
 Config cfg;
 
 #define NUM_CONFIG_LABELS 14
 ConfigLabel configLabels[NUM_CONFIG_LABELS] = {
-  { "Light threshold to turn on", "lightThresholdOn", "light_threshold_on", &cfg.lightThresholdOn, 0, 16383 },
-  { "Light threshold to turn off", "lightThresholdOff", "light_threshold_off", &cfg.lightThresholdOff, 0, 16383 },
-  { "Humidity target with fan", "humidityTargetFanOn", "humidity_target_fan_on", &cfg.humidityTargetFanOn, 0, 100 },
-  { "Humidity to turn on fan",  "humidityTargetFanOff", "humidity_target_fan_off", &cfg.humidityTargetFanOff, 0, 100 },
-  { "Humidity target with dehumidifier", "humidityTargetDehumidifierOn", "humidity_target_dehumidifier_on", &cfg.humidityTargetDehumidifierOn, 0, 100 },
-  { "Humidity target to turn on dehumidifier", "humidityTargetDehumidifierOff", "humidity_target_dehumidifier_off", &cfg.humidityTargetDehumidifierOff, 0, 100 },
-  { "Min time on (seconds)", "minTimeOn", "min_time_on", &cfg.minTimeOn, 1, 10000 },
-  { "Min time off (seconds)", "minTimeOff", "min_time_off", &cfg.minTimeOff, 1, 10000 },
-  { "Turn WiFi off after (minutes)", "wifiTurnOff", "wifi_turn_off", &cfg.wifiTurnOff, 0, 10000 },
-  { "Interval to log to SD (minutes)", "loggingInterval", "logging_interval", &cfg.loggingInterval, 1, 60 },
-  { "RTC scale adjustment (ppm)", "rtcScalePPM", "rtcscale_ppm", &cfg.rtcScalePPM, -1000000, 1000000 },
-  { "Run only the fan if difference in dew point greater than", "fanOnlyDewPointDeltaX10", "fan_only_dew_point_delta_x10", &cfg.fanOnlyDewPointDeltaX10, 0, 50 },
-  { "Run fan assist if difference in dew point greater than", "fanAssistDewPointDeltaX10", "fan_assist_dew_point_delta_x10", &cfg.fanAssistDewPointDeltaX10, 0, 50 },
-  { "Humidity to raise ntfy alert", "ntfyHumidityThreshold", "ntfy_humidity_threshold", &cfg.ntfyHumidityThreshold, 0, 100},
+  { "Light threshold to turn on", "lightThresholdOn", "light_threshold_on", &cfg.lightThresholdOn, 0, 16383, false },
+  { "Light threshold to turn off", "lightThresholdOff", "light_threshold_off", &cfg.lightThresholdOff, 0, 16383, false },
+  { "Humidity target with fan", "humidityTargetFanOn", "humidity_target_fan_on", &cfg.humidityTargetFanOn, 0, 100, false },
+  { "Humidity to turn on fan",  "humidityTargetFanOff", "humidity_target_fan_off", &cfg.humidityTargetFanOff, 0, 100, false },
+  { "Humidity target with dehumidifier", "humidityTargetDehumidifierOn", "humidity_target_dehumidifier_on", &cfg.humidityTargetDehumidifierOn, 0, 100, false },
+  { "Humidity target to turn on dehumidifier", "humidityTargetDehumidifierOff", "humidity_target_dehumidifier_off", &cfg.humidityTargetDehumidifierOff, 0, 100, false },
+  { "Min time on (seconds)", "minTimeOn", "min_time_on", &cfg.minTimeOn, 1, 10000, false },
+  { "Min time off (seconds)", "minTimeOff", "min_time_off", &cfg.minTimeOff, 1, 10000, false },
+  { "Turn WiFi off after (minutes)", "wifiTurnOff", "wifi_turn_off", &cfg.wifiTurnOff, 0, 10000, false },
+  { "Interval to log to SD (minutes)", "loggingInterval", "logging_interval", &cfg.loggingInterval, 1, 60, false },
+  { "RTC scale adjustment (ppm)", "rtcScalePPM", "rtcscale_ppm", &cfg.rtcScalePPM, -1000000, 1000000, false },
+  { "Run only the fan if difference in dew point greater than", "fanOnlyDewPointDeltaX10", "fan_only_dew_point_delta_x10", &cfg.fanOnlyDewPointDeltaX10, 0, 50, true },
+  { "Run fan assist if difference in dew point greater than", "fanAssistDewPointDeltaX10", "fan_assist_dew_point_delta_x10", &cfg.fanAssistDewPointDeltaX10, 0, 50, true },
+  { "Humidity to raise ntfy alert", "ntfyHumidityThreshold", "ntfy_humidity_threshold", &cfg.ntfyHumidityThreshold, 0, 100, false},
 };
 
 uint32_t refRTC = 0;
@@ -1224,8 +1225,8 @@ void show_config_json(WiFiClient &client) {
       ",\"wifiTurnOff\":%d"
       ",\"loggingInterval\":%d"
       ",\"rtcScalePPM\":%d"
-      ",\"fanOnlyDewPointDeltaX10\":%d"
-      ",\"fanAssistDewPointDeltaX10\":%d\r\n"
+      ",\"fanOnlyDewPointDelta\":%.1f"
+      ",\"fanAssistDewPointDelta\":%.1f\r\n"
       ",\"ntfyServer\":\"%s\""
       ",\"ntfyTopic\":\"%s\""
       ",\"gitCommitId\":\"%08x\"\r\n"
@@ -1245,8 +1246,8 @@ void show_config_json(WiFiClient &client) {
       cfg.wifiTurnOff,
       cfg.loggingInterval,
       cfg.rtcScalePPM,
-      cfg.fanOnlyDewPointDeltaX10,
-      cfg.fanAssistDewPointDeltaX10,
+      cfg.fanOnlyDewPointDeltaX10 * 0.1,
+      cfg.fanAssistDewPointDeltaX10 * 0.1,
       ntfy_server_escaped,
       cfg.ntfyTopic,
       (int)GIT_COMMIT_ID,
@@ -1753,20 +1754,40 @@ static void show_config(WiFiClient client)
 
 auto row = [&](int idx) {
    char b[400];
-    int n = snprintf(
+   int n;
+   if (!configLabels[idx].isX10) {
+      // Normal case: an integer
+      n = snprintf(
+        b, sizeof(b),
+        "<div class='row' style='margin-top:12px;align-items:center'>"
+          "<div class='sub' style='flex:1'>%s (%d…%d)</div>"
+          "<div style='margin-top:1px'>"
+            "<input type='number' inputmode='numeric' style='width:110px' name='%s' min='%d' max='%d' value='%d'>"
+          "</div>"
+        "</div>\n",
+        configLabels[idx].longDesc,
+        configLabels[idx].minval, configLabels[idx].maxval,
+        configLabels[idx].label,
+        configLabels[idx].minval, configLabels[idx].maxval,
+        *configLabels[idx].valptr
+      );
+   } else {
+    // dew point deltas are integers, but multiplied by 10
+    n = snprintf(
       b, sizeof(b),
       "<div class='row' style='margin-top:12px;align-items:center'>"
-        "<div class='sub' style='flex:1'>%s (%d…%d)</div>"
+        "<div class='sub' style='flex:1'>%s (%.1f…%.1f)</div>"
         "<div style='margin-top:1px'>"
-          "<input type='number' inputmode='numeric' style='width:110px' name='%s' min='%d' max='%d' value='%d'>"
+          "<input type='number' step='0.1' style='width:110px' name='%s' min='%.1f' max='%.1f' value='%.1f'>"
         "</div>"
       "</div>\n",
       configLabels[idx].longDesc,
-      configLabels[idx].minval, configLabels[idx].maxval,
+      configLabels[idx].minval * 0.1, configLabels[idx].maxval * 0.1,
       configLabels[idx].label,
-      configLabels[idx].minval, configLabels[idx].maxval,
-      *configLabels[idx].valptr
+      configLabels[idx].minval * 0.1, configLabels[idx].maxval * 0.1,
+      (*configLabels[idx].valptr) * 0.1
     );
+   }
     if (n > 0)
       client.write((const uint8_t*)b, (size_t)n);
   };
@@ -1999,7 +2020,12 @@ static void parseConfig(String line)
           int i;
           for(i = 0; i < NUM_CONFIG_LABELS; i++) {
               if (strcmp(label.c_str(), configLabels[i].label) == 0) {
-                  *configLabels[i].valptr = atoi(valstr.c_str());
+                  if (!configLabels[i].isX10) {
+                    // Normal case: an integer
+                    *configLabels[i].valptr = atoi(valstr.c_str());
+                  } else {
+                    *configLabels[i].valptr = (int)round(10 * atof(valstr.c_str()));
+                  }
                   break;
               }
           }
