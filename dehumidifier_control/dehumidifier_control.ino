@@ -2429,7 +2429,7 @@ static inline bool update_state()
       if (cfg.hasDehumidifier) {
         dehumidifierShouldBeOn =
             humidity > humidityTargetDehumidifier
-            && dew_point_delta < cfg.fanOnlyDewPointDeltaX10 * 0.1;
+            && (!cfg.hasFan || dew_point_delta < cfg.fanOnlyDewPointDeltaX10 * 0.1);
       }
 
       if (cfg.hasFan) {
