@@ -1,4 +1,4 @@
-#! /usr/bin/env python3
+#! /usr/bin/env python3.14
 
 import sys
 import urllib.request
@@ -44,7 +44,7 @@ for hostname in ('bunker','shed'):
     todays_file = date.today().strftime("/%Y/%m/%d.CSV")
     print(f'todays_file = {todays_file}')
 
-    for csv in find_csvs(('20[0-9][0-9]', '[0-1][0-9]', '[0-2][0-9]\.CSV'), ''):
+    for csv in find_csvs(('20[0-9][0-9]', '[0-1][0-9]', '[0-2][0-9]\\.CSV'), ''):
         dirs, leafname = csv.rsplit('/',1)
         os.makedirs(f'{logpath}/{dirs}', exist_ok = True)
         print(f'Fetch {csv}')
