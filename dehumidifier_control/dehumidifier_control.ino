@@ -123,6 +123,8 @@ struct Config {
   int ntfyHumidityThreshold;
   char ntfyServer[96];
   char ntfyTopic[64];
+  // Version 11 below
+  int loggingDeltaHumidity; // log whenever humidity changes by more than this
 };
 
 typedef struct  {
@@ -137,7 +139,7 @@ typedef struct  {
 
 Config cfg;
 
-#define NUM_CONFIG_LABELS 14
+#define NUM_CONFIG_LABELS 15
 ConfigLabel configLabels[NUM_CONFIG_LABELS] = {
   { "Light threshold to turn on", "lightThresholdOn", "light_threshold_on", &cfg.lightThresholdOn, 0, 16383, false },
   { "Light threshold to turn off", "lightThresholdOff", "light_threshold_off", &cfg.lightThresholdOff, 0, 16383, false },
@@ -153,12 +155,13 @@ ConfigLabel configLabels[NUM_CONFIG_LABELS] = {
   { "Run only the fan if difference in dew point greater than", "fanOnlyDewPointDeltaX10", "fan_only_dew_point_delta_x10", &cfg.fanOnlyDewPointDeltaX10, 0, 50, true },
   { "Run fan assist if difference in dew point greater than", "fanAssistDewPointDeltaX10", "fan_assist_dew_point_delta_x10", &cfg.fanAssistDewPointDeltaX10, 0, 50, true },
   { "Humidity to raise ntfy alert", "ntfyHumidityThreshold", "ntfy_humidity_threshold", &cfg.ntfyHumidityThreshold, 0, 100, false},
+  { "Log to SD if humidity changes by more than", "loggingDeltaHumidity", "logging_delta_humidity", &cfg.loggingDeltaHumidity, 5, 50, false}
 };
 
 uint32_t refRTC = 0;
 
 static constexpr uint32_t CFG_MAGIC = 0xC0FFEE42;
-static constexpr uint16_t CFG_VERSION = 10;
+static constexpr uint16_t CFG_VERSION = 11;
 static constexpr int EEPROM_CONFIG_ADDR = 0;
 
 
@@ -215,6 +218,8 @@ static inline void setDefaultConfig() {
   cfg.ntfyHumidityThreshold = 80;
   strncpy(cfg.ntfyServer, "https://ntfy.sh", sizeof(cfg.ntfyServer)); cfg.ntfyServer[sizeof(cfg.ntfyServer)-1] = 0;
   strncpy(cfg.ntfyTopic, DEFAULT_NTFY_TOPIC, sizeof(cfg.ntfyTopic)); cfg.ntfyTopic[sizeof(cfg.ntfyTopic)-1] = 0;
+  // Version 11
+  cfg.loggingDeltaHumidity = 10;
 }
 
 
@@ -233,6 +238,12 @@ static inline void loadConfig() {
     strncpy(cfg.ntfyServer, "https://ntfy.sh", sizeof(cfg.ntfyServer)); cfg.ntfyServer[sizeof(cfg.ntfyServer)-1] = 0;
     strncpy(cfg.ntfyTopic, DEFAULT_NTFY_TOPIC, sizeof(cfg.ntfyTopic)); cfg.ntfyTopic[sizeof(cfg.ntfyTopic)-1] = 0;
     cfg.version = 10;
+    saveConfig();
+  }
+
+  if (cfg.magic == CFG_MAGIC && cfg.version == 10) {
+    cfg.loggingDeltaHumidity = 10;
+    cfg.version = 11;
     saveConfig();
   }
 
@@ -280,6 +291,8 @@ static void printConfig() {
   Serial.println(cfg.ntfyServer);
   Serial.print("ntfyTopic: ");
   Serial.println(cfg.ntfyTopic);
+  Serial.print("loggingDeltaHumidity: ");
+  Serial.println(cfg.loggingDeltaHumidity);
 }
 
 
@@ -780,6 +793,7 @@ bool server_running = false;
 
 bool last_on_fan = false; // write to SD whenever values change
 bool last_on_dehumidifier = false;
+float last_humidity = NAN;
 
 #define CHART_X_MIN 19
 #define CHART_LEN 80
@@ -1816,6 +1830,7 @@ auto row = [&](int idx) {
   row(6); // minTimeOn
   row(7); // minTimeOff
   row(9); // loggingInterval
+  row(14); // loggingDeltaHumidity
   client.println("</div>");
 
   client.println("<div class='card' style='margin-top:14px'>"
@@ -2998,9 +3013,15 @@ void loop() {
     if (setRTC) {
       // Need time set up via NTP
       long delta = millis() - next_write_to_sd;
-      if (delta >= 0 || on_fan != last_on_fan || on_dehumidifier != last_on_dehumidifier) {
+      if (delta >= 0
+          || on_fan != last_on_fan
+          || on_dehumidifier != last_on_dehumidifier
+          || (measurements_valid && !isnan(last_humidity) && (fabs(humidity - last_humidity) > cfg.loggingDeltaHumidity))) {
+
         last_on_fan = on_fan;
         last_on_dehumidifier = on_dehumidifier;
+        last_humidity = humidity;
+
         write_to_sd();
         next_write_to_sd = millis() + cfg.loggingInterval * 60 * 1000;
       }
