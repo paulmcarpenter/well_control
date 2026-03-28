@@ -62,6 +62,8 @@ bool setRTC = false;
 int ntfyLastSentYday = -1;
 bool ntfyHumidityLatched = false;
 
+bool lightSwitchOn = false;
+
 WiFiUDP udp;
 MDNS mdns(udp);
 
@@ -89,6 +91,8 @@ Adafruit_MCP23X17 mcp;
 // Desiccant dehumidifier with external humidistat
 #define POWER_PIN 7      // supply power: on its own gives a fan with no dehumidifier action
 #define HUMIDISTAT_PIN 6 // external humidistat: turn on dehumidifier (+ fan)
+
+#define LIGHT_SWITCH_PIN 2 // if cfg.bathroom == 1
 
 #define WIFI
 
@@ -125,6 +129,8 @@ struct Config {
   char ntfyTopic[64];
   // Version 11 below
   int loggingDeltaHumidity; // log whenever humidity changes by more than this
+  // Version 12 below
+  int bathroom;
 };
 
 typedef struct  {
@@ -161,7 +167,7 @@ ConfigLabel configLabels[NUM_CONFIG_LABELS] = {
 uint32_t refRTC = 0;
 
 static constexpr uint32_t CFG_MAGIC = 0xC0FFEE42;
-static constexpr uint16_t CFG_VERSION = 11;
+static constexpr uint16_t CFG_VERSION = 12;
 static constexpr int EEPROM_CONFIG_ADDR = 0;
 
 
@@ -220,6 +226,8 @@ static inline void setDefaultConfig() {
   strncpy(cfg.ntfyTopic, DEFAULT_NTFY_TOPIC, sizeof(cfg.ntfyTopic)); cfg.ntfyTopic[sizeof(cfg.ntfyTopic)-1] = 0;
   // Version 11
   cfg.loggingDeltaHumidity = 10;
+  // Version 12
+  cfg.bathroom = IS_BATHROOM;
 }
 
 
@@ -244,6 +252,12 @@ static inline void loadConfig() {
   if (cfg.magic == CFG_MAGIC && cfg.version == 10) {
     cfg.loggingDeltaHumidity = 10;
     cfg.version = 11;
+    saveConfig();
+  }
+
+  if (cfg.magic == CFG_MAGIC && cfg.version == 11) {
+    cfg.bathroom = 0;
+    cfg.version = 12;
     saveConfig();
   }
 
@@ -293,6 +307,8 @@ static void printConfig() {
   Serial.println(cfg.ntfyTopic);
   Serial.print("loggingDeltaHumidity: ");
   Serial.println(cfg.loggingDeltaHumidity);
+  Serial.print("bathroom: ");
+  Serial.println(cfg.bathroom);
 }
 
 
@@ -493,7 +509,7 @@ void setup() {
   loadConfig();
   printConfig();
 
-   // Initialize display
+  // Initialize display
 
   Wire.begin();
   Wire.setClock(50000);
@@ -538,6 +554,9 @@ void setup() {
     pinMode(BUTTON2_PIN, INPUT_PULLUP);   
   }
   // ===
+  if (cfg.bathroom) {
+    pinMode(LIGHT_SWITCH_PIN, INPUT);
+  }
 
   // Initialize SD card
   message("Initialize SD card...");
@@ -679,6 +698,17 @@ const uint8_t icon_wifi_16x8[] PROGMEM = {
   0b00011100, 0b00000000,
   0b00000000, 0b00000000,
   0b00001000, 0b00000000
+};
+
+const uint8_t icon_light_switch_16x8[] PROGMEM = {
+  0b00000001, 0b10000000,
+  0b00000010, 0b01000000,
+  0b00000011, 0b11000000,
+  0b00000111, 0b11100000,
+  0b11001111, 0b11110110,
+  0b00001111, 0b11110000,
+  0b00100111, 0b11100100,
+  0b01000011, 0b11000010
 };
 
 const uint8_t icon_fan_on_16x16[] PROGMEM = {
@@ -1005,6 +1035,11 @@ static void update_icons(int include_menu)
                   ext_heater_on_or_cooldown() ? 
                     (ext_heater_on ? icon_heater_on_8x8 : icon_heater_cooldown_8x8)
                     : icon_heater_off_8x8);
+
+  if (cfg.bathroom && lightSwitchOn) {
+    u8g2.drawBitmap(36, 1, 2, 8,
+                    icon_light_switch_16x8);
+  }
 
     if (cfg.hasFan) {
       u8g2.drawBitmap(110, 2, 2, 16, on_fan ? icon_fan_on_16x16 : icon_fan_off_16x16);
@@ -2990,6 +3025,10 @@ void loop() {
       measurements_valid = true;
       timeOfFirstNaN = 0;
       maybeSendNtfyHumidityAlert();
+    }
+
+    if (cfg.bathroom) {
+      lightSwitchOn = !digitalRead(LIGHT_SWITCH_PIN);
     }
   }
 
