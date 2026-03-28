@@ -43,13 +43,13 @@ static float humidity = NAN;
 static float temp_ext = NAN;
 static float humidity_ext = NAN;
 static float lux = -1;
-static bool ext_heater_on = false;
-static long ext_heater_start = 0;
+static bool heater_on = false;
+static long heater_start = 0;
 static constexpr long HEATER_MAX_ON_MS = 6000;
 static constexpr long HEATER_COOLDOWN_MS = 60000;
 
-static bool ext_heater_on_or_cooldown() {
-  return ext_heater_start != 0;
+static bool heater_on_or_cooldown() {
+  return heater_start != 0;
 }
 
 long next_write_to_sd = 0;
@@ -982,8 +982,12 @@ static void write_to_sd()
     float hi = humidity;
     float to = temp_ext;
     float ho = humidity_ext;
-    if (ext_heater_on_or_cooldown()) {
-      to = ho = NAN;
+    if (heater_on_or_cooldown()) {
+      if (!cfg.bathroom) {
+        to = ho = NAN;
+      } else {
+        ti = hi = NAN;
+      }
     }
 
     sprintf(buf, "%4d,%02d,%02d,%02d,%02d,%02d,%f,%f,%f,%f,%d,%d,%d",
@@ -1032,8 +1036,8 @@ static void update_icons(int include_menu)
 #endif
 
   u8g2.drawBitmap(20, 1, 1, 8,
-                  ext_heater_on_or_cooldown() ? 
-                    (ext_heater_on ? icon_heater_on_8x8 : icon_heater_cooldown_8x8)
+                  heater_on_or_cooldown() ? 
+                    (heater_on ? icon_heater_on_8x8 : icon_heater_cooldown_8x8)
                     : icon_heater_off_8x8);
 
   if (cfg.bathroom && lightSwitchOn) {
@@ -1349,7 +1353,7 @@ static void show_status_json(WiFiClient client)
       pa, pb, pc, pd, pe, pf,
       on_fan ? "true" : "false", on_dehumidifier ? "true" : "false", force_fan ? "true" : "false",
       force_dehumidifier ? "true" : "false", nanCount, pg,
-      ext_heater_on_or_cooldown() ? "true" : "false",
+      heater_on_or_cooldown() ? "true" : "false",
       lux);
 
   if (n >= (int)sizeof(buf))
@@ -1599,20 +1603,28 @@ static void handle_heater(WiFiClient &client, const String &body) {
   if (amp >= 0) p = p.substring(0, amp);
 
     if (p == "on" || p == "1") {
-      if (!ext_heater_start) {
-        ext_heater_on = true;
-        ext_heater_start = millis();
+      if (!heater_start) {
+        heater_on = true;
+        heater_start = millis();
 
-        sht31exterior.heater(true);
+        if (!cfg.bathroom) {
+          sht31exterior.heater(true);
+        } else {
+          sht31interior.heater(true);
+        }
         Serial.println("Turned heater on");
         response = "Heater turned on";
       } else {
         response = "Heater during cooldown";
       }
     } else {
-      ext_heater_on = false;
+      heater_on = false;
 
-      sht31exterior.heater(false);
+      if (!cfg.bathroom) {
+        sht31exterior.heater(false);
+      } else {
+        sht31interior.heater(false);
+      }
       Serial.println("Turned heater off");
       response = "Heater turned off";
     }
@@ -2932,17 +2944,21 @@ void loop() {
 
   long millis_at_start = millis();
 
-  if (ext_heater_on) {
+  if (heater_on) {
     // Turn off after max on time
-    if ((long)(millis() - ext_heater_start) >= HEATER_MAX_ON_MS) {
+    if ((long)(millis() - heater_start) >= HEATER_MAX_ON_MS) {
       // Turn off after maximum time
-      ext_heater_on = false;
-      sht31exterior.heater(false);
+      heater_on = false;
+      if (!cfg.bathroom) {
+        sht31exterior.heater(false);
+      } else {
+        sht31interior.heater(false);
+      }
     }
   }
-  if ((long)(millis() - ext_heater_start) >= HEATER_COOLDOWN_MS) {
+  if ((long)(millis() - heater_start) >= HEATER_COOLDOWN_MS) {
     // Reset timer after cooldown
-    ext_heater_start = 0;
+    heater_start = 0;
   }
 
   bool busyWeb = false;
