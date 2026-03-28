@@ -42,6 +42,7 @@ static float temp = NAN;
 static float humidity = NAN;
 static float temp_ext = NAN;
 static float humidity_ext = NAN;
+static double average_dew_point = 0;
 static float lux = -1;
 static bool heater_on = false;
 static long heater_start = 0;
@@ -131,6 +132,9 @@ struct Config {
   int loggingDeltaHumidity; // log whenever humidity changes by more than this
   // Version 12 below
   int bathroom;
+  int noExteriorSHT; // only possible in bathroom mode
+  int bathroomTimePeriodMins;
+  int bathroomDewPointDelta;
 };
 
 typedef struct  {
@@ -145,7 +149,7 @@ typedef struct  {
 
 Config cfg;
 
-#define NUM_CONFIG_LABELS 15
+#define NUM_CONFIG_LABELS 17
 ConfigLabel configLabels[NUM_CONFIG_LABELS] = {
   { "Light threshold to turn on", "lightThresholdOn", "light_threshold_on", &cfg.lightThresholdOn, 0, 16383, false },
   { "Light threshold to turn off", "lightThresholdOff", "light_threshold_off", &cfg.lightThresholdOff, 0, 16383, false },
@@ -161,7 +165,9 @@ ConfigLabel configLabels[NUM_CONFIG_LABELS] = {
   { "Run only the fan if difference in dew point greater than", "fanOnlyDewPointDeltaX10", "fan_only_dew_point_delta_x10", &cfg.fanOnlyDewPointDeltaX10, 0, 50, true },
   { "Run fan assist if difference in dew point greater than", "fanAssistDewPointDeltaX10", "fan_assist_dew_point_delta_x10", &cfg.fanAssistDewPointDeltaX10, 0, 50, true },
   { "Humidity to raise ntfy alert", "ntfyHumidityThreshold", "ntfy_humidity_threshold", &cfg.ntfyHumidityThreshold, 0, 100, false},
-  { "Log to SD if humidity changes by more than", "loggingDeltaHumidity", "logging_delta_humidity", &cfg.loggingDeltaHumidity, 5, 50, false}
+  { "Log to SD if humidity changes by more than", "loggingDeltaHumidity", "logging_delta_humidity", &cfg.loggingDeltaHumidity, 5, 50, false},
+  { "Bathroom dew point delta", "bathroomDewPointDelta", "bathroom_dew_point_delta", &cfg.bathroomDewPointDelta, 1, 10, false},
+  { "Bathroom time period (minutes)", "bathroomTimePeriodMins", "bathroom_time_period_mins", &cfg.bathroomTimePeriodMins, 5, 3*60, false}
 };
 
 uint32_t refRTC = 0;
@@ -228,6 +234,9 @@ static inline void setDefaultConfig() {
   cfg.loggingDeltaHumidity = 10;
   // Version 12
   cfg.bathroom = IS_BATHROOM;
+  cfg.noExteriorSHT = IS_BATHROOM && NO_EXTERIOR_SHT;
+  cfg.bathroomDewPointDelta = 5;
+  cfg.bathroomTimePeriodMins = 2 * 60; // 2 hours
 }
 
 
@@ -257,6 +266,7 @@ static inline void loadConfig() {
 
   if (cfg.magic == CFG_MAGIC && cfg.version == 11) {
     cfg.bathroom = 0;
+    cfg.noExteriorSHT = 0;
     cfg.version = 12;
     saveConfig();
   }
@@ -309,6 +319,8 @@ static void printConfig() {
   Serial.println(cfg.loggingDeltaHumidity);
   Serial.print("bathroom: ");
   Serial.println(cfg.bathroom);
+  Serial.print("noExteriorSHT: ");
+  Serial.println(cfg.noExteriorSHT);
 }
 
 
@@ -530,12 +542,13 @@ void setup() {
 
   Serial.println("Interior SHT31 found!");
 
-    // Set up exterior SHT31-D for humidity and temperature
-  if (!sht31exterior.begin(0x45)) {
-    error("Couldn't find exterior SHT31 at 0x45");
+  // Set up exterior SHT31-D for humidity and temperature
+  if (!cfg.noExteriorSHT) {
+    if (!sht31exterior.begin(0x45)) {
+      error("Couldn't find exterior SHT31 at 0x45");
+    }
+    Serial.println("Exterior SHT31 found!");
   }
-
-  Serial.println("Exterior SHT31 found!");
 
   if (cfg.buttonsOnMCP) {
     // e.g. bunker shed
@@ -1081,9 +1094,17 @@ static void update_main_screen()
     sprintf(buf, "%d.%dC %d%%", t/10, t%10, (int)humidity);
     u8g2.drawStr(12,23,buf);
 
-    u8g2.setFont(u8g2_font_5x7_tf);
-    t = (int)(temp_ext*10);
-    sprintf(buf, "Out: %d.%dC %d%%", t/10, t%10, (int)humidity_ext);
+    if (!cfg.bathroom) {
+      // Normal mode
+      t = (int)(temp_ext*10);
+      u8g2.setFont(u8g2_font_5x7_tf);
+      sprintf(buf, "Out: %d.%dC %d%%", t/10, t%10, (int)humidity_ext);
+    } else {
+      // Bathroom mode
+      float dew = calc_dew_point(temp, humidity);
+      u8g2.setFont(u8g2_font_tiny5_tr);
+      sprintf(buf, "Dew point: %.1fC Avg: %.1fC", dew, average_dew_point);
+    }
     u8g2.drawStr(12,63,buf);
 
     draw_chart(27, 53);
@@ -1123,11 +1144,13 @@ static void update_detail_screen()
     t = (int)(temp_ext*10);
     dew = calc_dew_point(temp_ext, humidity_ext);
 
-    u8g2.setFont(u8g2_font_tiny5_tr);
-    u8g2.drawStr(2,51,"OUT");
-    u8g2.setFont(u8g2_font_5x7_tf);
-    sprintf(buf, "%d.%dC %d%% Dew: %.1fC", t/10, t%10, (int)humidity_ext, dew);
-    u8g2.drawStr(2,60,buf);
+    if (!cfg.bathroom) {
+      u8g2.setFont(u8g2_font_tiny5_tr);
+      u8g2.drawStr(2,51,"OUT");
+      u8g2.setFont(u8g2_font_5x7_tf);
+      sprintf(buf, "%d.%dC %d%% Dew: %.1fC", t/10, t%10, (int)humidity_ext, dew);
+      u8g2.drawStr(2,60,buf);
+    }
     // u8g2.drawFrame(0,16,128,48);
     update_icons(1 /* include_menu */);
     u8g2.sendBuffer();
@@ -1856,21 +1879,29 @@ auto row = [&](int idx) {
       client.write((const uint8_t*)b, (size_t)n);
   };
 
-  // --- Sections (by current configLabels order) ---
-  client.println("<div class='card' style='margin-top:14px'>"
-                 "<div class='k'>Humidity targets</div>");
-  row(2); // humidityTargetFanOn
-  row(3); // humidityTargetFanOff
-  row(4); // humidityTargetDehumidifierOn
-  row(5); // humidityTargetDehumidifierOff
-  row(13); // ntfyHumidityThreshold
-  client.println("</div>");
+  if (!cfg.bathroom) {
+    // --- Sections (by current configLabels order) ---
+    client.println("<div class='card' style='margin-top:14px'>"
+                  "<div class='k'>Humidity targets</div>");
+    row(2); // humidityTargetFanOn
+    row(3); // humidityTargetFanOff
+    row(4); // humidityTargetDehumidifierOn
+    row(5); // humidityTargetDehumidifierOff
+    row(13); // ntfyHumidityThreshold
+    client.println("</div>");
 
-  client.println("<div class='card' style='margin-top:14px'>"
-                 "<div class='k'>Dew-point logic</div>");
-  row(11); // fanOnlyDewPointDeltaX10
-  row(12); // fanAssistDewPointDeltaX10
-  client.println("</div>");
+    client.println("<div class='card' style='margin-top:14px'>"
+                  "<div class='k'>Dew-point logic</div>");
+    row(11); // fanOnlyDewPointDeltaX10
+    row(12); // fanAssistDewPointDeltaX10
+    client.println("</div>");
+  } else {
+    client.println("<div class='card' style='margin-top:14px'>"
+                  "<div class='k'>Bathroom mode</div>");
+    row(15); // bathroomTimePeriodMins
+    row(16); // bathroomDewPointDelta
+    client.println("</div>");
+  }
 
   client.println("<div class='card' style='margin-top:14px'>"
                  "<div class='k'>Timing</div>");
@@ -2472,6 +2503,42 @@ static bool handle_web_server()
   return true;
 }
 
+// 
+
+long last_update_state_bathroom = 0;
+
+static inline bool update_state_bathroom()
+{
+    float dew = calc_dew_point(temp, humidity);
+    if (last_update_state_bathroom == 0) {
+      average_dew_point = dew;
+    } else {
+      if (!on_fan) {
+        // Update averages only if the fan isn't on
+        long delta = millis() - last_update_state_bathroom;
+        double expVal = exp( -1.0 * delta / cfg.bathroomTimePeriodMins * 60 * 1000);
+        average_dew_point = average_dew_point + (dew - average_dew_point) * expVal; 
+        last_update_state_bathroom = millis();
+      }
+    }
+
+    last_update_state_bathroom = millis();
+
+    bool fanShouldBeOn;
+    if (dew > average_dew_point + cfg.bathroomDewPointDelta) {
+      fanShouldBeOn = true;
+    } else {
+       fanShouldBeOn = false;
+    }
+
+    if (fanShouldBeOn != on_fan) {
+      on_fan = fanShouldBeOn;
+      return true; // update screen
+    } else {
+      return false;
+    }
+}
+
 static inline bool update_state()
 { 
       float interior_dew = calc_dew_point(temp, humidity);
@@ -3001,9 +3068,12 @@ void loop() {
   if (do_update_chart || counter_disp == 0 || do_update_state) {
     // Get humidity and temperature
     sht31interior.readBoth(&temp, &humidity);  // °C, %RH
-    sht31exterior.readBoth(&temp_ext, &humidity_ext);  // °C, %RH
+    if (!cfg.noExteriorSHT) {
+      sht31exterior.readBoth(&temp_ext, &humidity_ext);  // °C, %RH
+    }
 
-    if (isnan(temp) || isnan(humidity) || isnan(temp_ext) || isnan(humidity_ext)) {
+    if (isnan(temp) || isnan(humidity)
+          || (!cfg.bathroom && (isnan(temp_ext) || isnan(humidity_ext)))) {
 
       nanCount ++;
       if (timeOfFirstNaN == 0)
@@ -3051,7 +3121,12 @@ void loop() {
   // Update the state
   if (do_update_state) {
     if (measurements_valid) {
-      change_screen_state |= update_state();
+
+      if (cfg.bathroom) {
+        change_screen_state |= update_state_bathroom();
+      } else {
+        change_screen_state |= update_state();
+      }
     } else if ((millis() - timeOfFirstNaN) > 1000 * 60) {
       // One minute of consecutive NaNs => turn off both fan and dehumidifier
       on_fan = false;
