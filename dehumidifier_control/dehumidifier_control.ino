@@ -836,6 +836,7 @@ bool force_fan = false;
 bool force_dehumidifier = false;
 unsigned long unforce_time = 0; 
 unsigned long wifi_begin_time = 0;
+unsigned long wifi_timeout_time = 0;
 bool server_running = false;
 
 bool last_on_fan = false; // write to SD whenever values change
@@ -2793,6 +2794,7 @@ static inline void wifi_connect_or_disconnect(int button_down)
         if (wifi_status == WL_CONNECTED) {
           Serial.println("Connected");
           wifi_begin_time = millis() + 10000;
+          wifi_timeout_time = millis() + 20000; // Retry if no NTP
         }
       }
       counter_wifi --;
@@ -2823,6 +2825,20 @@ static inline void wifi_connect_or_disconnect(int button_down)
             server_running = true;
             server.begin();   // start the web server on port 80
           }
+      }
+    }
+
+    if (wifi_status == WL_CONNECTED && !setRTC) {
+      int delta = millis() - wifi_timeout_time;
+      if (delta >= 0) {
+        message("WiFi connection without Internet: retry");
+        if (server_running) {
+          server.end();
+        }
+        server_running = false;
+        WiFi.end();
+        delay(1000);
+        // Next time it will try to connect again
       }
     }
   }
