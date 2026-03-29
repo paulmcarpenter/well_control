@@ -604,6 +604,10 @@ void setup() {
     digitalWrite(DEHUMIDIFIER_PIN, HIGH); // off
 
     lightMeter.begin();
+    lux = lightMeter.readLightLevel();
+    if (lux == -2) {
+      error("BHT1750 light meter not found");
+    }
 
     init_chart();
 }
