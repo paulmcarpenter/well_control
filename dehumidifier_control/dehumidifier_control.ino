@@ -835,7 +835,7 @@ bool on_dehumidifier = false;
 bool force_fan = false;
 bool force_dehumidifier = false;
 unsigned long unforce_time = 0; 
-unsigned long server_begin_time = 0;
+unsigned long wifi_begin_time = 0;
 bool server_running = false;
 
 bool last_on_fan = false; // write to SD whenever values change
@@ -2792,7 +2792,7 @@ static inline void wifi_connect_or_disconnect(int button_down)
         counter_wifi = 100; // wait one second before trying again
         if (wifi_status == WL_CONNECTED) {
           Serial.println("Connected");
-          server_begin_time = millis() + 10000;
+          wifi_begin_time = millis() + 10000;
         }
       }
       counter_wifi --;
@@ -2800,7 +2800,7 @@ static inline void wifi_connect_or_disconnect(int button_down)
       // Connected, but server not yet begun: do we have an IP address?
       IPAddress ip = WiFi.localIP();
       if (ip[0] != 0) {
-          signed long delta = (signed long)(millis() - server_begin_time);
+          signed long delta = (signed long)(millis() - wifi_begin_time);
           if (delta >= 0) {
             // WiFi is now ready for use
             mdns.begin(WiFi.localIP(), cfg.hostname);
