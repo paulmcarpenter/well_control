@@ -31,7 +31,7 @@ for hostname in ('bunker', 'shed', 'staircase'):
 
     logpath = f'logs/{hostname}'
 
-    files = list(get_files(('20[0-9][0-9]', '[0-1][0-9]', '[0-2][0-9]\\.CSV'), logpath))
+    files = list(get_files(('20[0-9][0-9]', '[0-1][0-9]', '[0-3][0-9]\\.CSV'), logpath))
 
     files.sort()
 
@@ -40,7 +40,7 @@ for hostname in ('bunker', 'shed', 'staircase'):
         # print(file)
         try:
             df = pd.read_csv(file)
-            m = re.match(f'^{logpath}/(20[0-9][0-9])/([0-1][0-9])/([0-2][0-9])\\.CSV$', file)
+            m = re.match(f'^{logpath}/(20[0-9][0-9])/([0-1][0-9])/([0-3][0-9])\\.CSV$', file)
             if m and "on_fan" in df.columns and "on_dehumidifier" in df.columns:
                 # Some old files don't have all the columns
                 year = int(m.group(1))
