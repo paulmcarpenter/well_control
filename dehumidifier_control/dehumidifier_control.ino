@@ -2782,6 +2782,7 @@ static inline void wifi_connect_or_disconnect(int button_down)
 {
   // Try to connect to the WiFi if necessary
   if (wifi_enabled) {
+    wifi_status = WiFi.status();
     if (wifi_status != WL_CONNECTED) {
       // Not connected yet....
       if (counter_wifi == 0) {
