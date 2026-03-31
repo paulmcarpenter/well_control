@@ -23,7 +23,11 @@ for hostname in ('bunker','shed', 'staircase'):
     def find_csvs(formats, prefix):
         url = f'{arduino_url}/list.json?dir={prefix}'
         print(f'Fetch page {url}')
-        with urllib.request.urlopen(url) as response:
+        try:
+            response = urllib.request.urlopen(url)
+        except urllib.error.URLError:
+            print(f'Cannot open {url}')
+        else:
            html = response.read().decode("utf-8")
            j = json.loads(html)
 
