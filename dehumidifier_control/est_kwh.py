@@ -78,6 +78,7 @@ for hostname in ('bunker', 'shed', 'staircase'):
     result["date"] = pd.to_datetime(result["date"])
     result.set_index("date")
     result["kWh"] = result["fan_on_h"] * fan_kW + result["dehum_on_h"] * dehum_kW
+    result["cost"] = result["kWh"] * euro_per_kWh
     print(result.to_string(index=False))
     print()
 
