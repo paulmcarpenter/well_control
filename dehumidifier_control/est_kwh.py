@@ -93,5 +93,17 @@ for hostname in ('bunker', 'shed', 'staircase'):
 
     print(monthly.to_string(index=False))
 
+    print()
+    yearly = (
+            result
+            .groupby(result["date"].dt.to_period("Y"))["kWh"]
+            .sum()
+            .reset_index()
+            .rename(columns={"date":"year"})
+    )
+    yearly["cost"] = yearly["kWh"] * euro_per_kWh
+
+    print(yearly.to_string(index=False))
+
 
 
