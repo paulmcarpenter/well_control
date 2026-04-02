@@ -3048,6 +3048,7 @@ static bool ntfyPublishAlert(float currentHumidity) {
 
 static void maybeSendNtfyHumidityAlert() {
   if (!isfinite(humidity)) return;
+  if (cfg.bathroom) return;
 
   if (humidity < cfg.humidityTargetDehumidifierOff) {
     ntfyHumidityLatched = false;
