@@ -2115,7 +2115,8 @@ static void parseConfig(String line)
 
           // --- New fields ---
           if (label == "description") {
-            valstr.toCharArray(cfg.description, sizeof(cfg.description));
+            String decoded = urlDecode(valstr);
+            decoded.toCharArray(cfg.description, sizeof(cfg.description));
             continue;
           }
           if (label == "ntfyServer") {
