@@ -1,3 +1,3 @@
-! /bin/bash
+#! /bin/bash
 
-curl -X POST -d "path=/FSEVEN~1" http://bathroom.local/delete
+curl -X POST -d "path=/BOOT.LOG" http://bathroom.local/delete

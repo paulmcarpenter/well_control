@@ -18,8 +18,11 @@
 // #define USE_MATRIX
 #include "matrix_display.h"
 #include "dst.h"
+#include "UnoR4Watchdog.h"
 
 #define ALLOW_DELETE_VIA_WEB     // POST /delete?file will delete from SD
+
+UnoR4Watchdog Watchdog;
 
 BH1750 lightMeter;
 
@@ -393,6 +396,7 @@ static bool getNtpUnixTime(uint32_t &out)
         return true;
       }
     }
+    Watchdog.poll();
     delay(250);
   }
   return false;
@@ -610,6 +614,35 @@ void setup() {
     }
 
     init_chart();
+
+    Serial.print("sizeof(Config) = ");
+    Serial.println(sizeof(Config));
+    delay(1000);
+
+    // Start 20 s watchdog
+    Watchdog.begin(60000);
+    int last;
+    if (Watchdog.takeLastDebug(last)) {
+      Serial.print("Recovered watchdog debug checkpoint: ");
+      Serial.println(last);
+      #if 1
+      File f = SD.open("BOOT.LOG", FILE_WRITE);
+      f.print("Recovered watchdog debug checkpoint: ");
+      f.println(last);
+      f.close();  
+      #endif
+    }
+
+    Watchdog.debug(123);
+    #if 0
+    // Code to test watchdog timer
+    for (int i=0; i<100; i++) {
+      char buf[128];
+      snprintf(buf, 128, "Watchdog %d", i);
+      message(buf);
+      delay(1000);
+    }
+    #endif
 }
 
 #if 0
@@ -2790,7 +2823,9 @@ static inline void wifi_connect_or_disconnect(int button_down)
         Serial.println(ssid);                   // print the network name (SSID);
         wifi_loading_screen();
         // Connect to WPA/WPA2 network. Change this line if using open or WEP network:
+        Watchdog.poll();
         wifi_status = WiFi.begin(ssid, pass);
+        Watchdog.poll();
         counter_wifi = 100; // wait one second before trying again
         if (wifi_status == WL_CONNECTED) {
           Serial.println("Connected");
@@ -2838,6 +2873,7 @@ static inline void wifi_connect_or_disconnect(int button_down)
         }
         server_running = false;
         WiFi.end();
+        Watchdog.poll();
         delay(1000);
         // Next time it will try to connect again
       }
@@ -3030,6 +3066,9 @@ static void maybeSendNtfyHumidityAlert() {
 
 void loop() {
 
+  Watchdog.poll();
+  Watchdog.debug(1000);
+
   long millis_at_start = millis();
 
   if (heater_on) {
@@ -3050,11 +3089,14 @@ void loop() {
   }
 
   bool busyWeb = false;
+
+  Watchdog.debug(2000);
   if (server_running) {
       // Required for ArduinoMDNS library
       mdns.run();
       busyWeb = handle_web_server();
   }
+  Watchdog.debug(3000);
 
   int change_screen_state = 0;
 
@@ -3105,19 +3147,7 @@ void loop() {
 
         write_boot_log("AUTO-SHUTDOWN");
         message("Auto-shutdown after SHT-31 unresponsive for 10 mins");
-        delay(10000);
-
-        // Can only reset the Renesas SoC, not the WiFi module
-        // Turn off the WiFi for safety
-        if (wifi_enabled) {
-          if (server_running) {
-              server.end();
-          }
-          WiFi.end();
-          delay(1000);
-        }
-        NVIC_SystemReset();
-        while (true) {};
+        while(true) {}; // Watchdog will reboot
       }
 
       // Reset I2C to try to recover
@@ -3233,8 +3263,9 @@ void loop() {
   }
   counter_disp --;
 
+  Watchdog.debug(4000);
   wifi_connect_or_disconnect(button_down);
-
+  Watchdog.debug(5000);
   if (setRTC && server_running) {
     delta = (signed long)(millis() - next_update_rtc_time);
     if (delta >= 0) {
@@ -3246,6 +3277,8 @@ void loop() {
 
   // Do not run the loop more than once every 10 ms
   // Don't delay when serving web pages
+
+  Watchdog.debug(6000);
   if (!busyWeb) {
     long delta = millis() - millis_at_start;
     if (delta < 10) {
