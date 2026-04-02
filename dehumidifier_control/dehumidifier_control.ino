@@ -2569,8 +2569,16 @@ static inline bool update_state_bathroom()
     } else {
        fanShouldBeOn = false;
     }
+    
+    // By default, check again in one second (may get overridden later)
+    next_update_state = millis() + 1000;
 
     if (fanShouldBeOn != on_fan) {
+      if (fanShouldBeOn > on_fan) {
+        next_update_state = millis() + 1000 * cfg.minTimeOn;
+      } else {
+        next_update_state = millis() + 1000 * cfg.minTimeOff;
+      }
       on_fan = fanShouldBeOn;
       return true; // update screen
     } else {
