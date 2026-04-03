@@ -619,6 +619,27 @@ void setup() {
     Serial.println(sizeof(Config));
     delay(1000);
 
+  bool swrf   = R_SYSTEM->RSTSR1_b.SWRF;    // Software reset (watchdog)
+  bool wdtrf  = R_SYSTEM->RSTSR1_b.WDTRF;
+  bool iwdtrf = R_SYSTEM->RSTSR1_b.IWDTRF;
+  // bool porf   = R_SYSTEM->RSTSR0_b.PORF;    // Power on reset
+
+  if (swrf || wdtrf || iwdtrf) {
+      File f = SD.open("BOOT.LOG", FILE_WRITE);
+      f.print("Last reset type(s): ");
+      if (swrf) {
+        f.print("SWRF (software watchdog) ");
+      }
+      if (wdtrf) {
+        f.print("WDT (hardware watchdog) ");
+      }
+      if (iwdtrf) {
+        f.print("IWDT (independent hardware watchdog) ");
+      }
+      f.println();
+      f.close(); 
+  }
+
     // Start 20 s watchdog
     Watchdog.begin(60000);
     int last;
