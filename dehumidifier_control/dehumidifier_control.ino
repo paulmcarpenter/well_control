@@ -68,6 +68,9 @@ bool ntfyHumidityLatched = false;
 
 bool lightSwitchOn = false;
 
+bool display_on = true;
+long lastButtonPressedTime = 0; // Turn display on for short time after pressing a button
+
 WiFiUDP udp;
 MDNS mdns(udp);
 
@@ -454,6 +457,12 @@ static void updateTimeRTC() {
 
 static void message(const char *msgStr) {
     Serial.println(msgStr);
+
+    // Turn display on if necessary
+    if (!display_on) {
+      display_on = true;     
+      u8g2.setPowerSave(0); 
+    }
 
    u8g2.clearBuffer(); 
     u8g2.setFont(u8g2_font_5x7_tf);
@@ -2659,7 +2668,7 @@ static inline bool update_state()
 int counter_disp = 0;
 int counter_wifi = 0;
 int screen_state = 0;
-bool display_on = true;
+
 int cc = 0;
 
 #define FORCE_SCREEN_TIME (1000 * 60) // One minute
@@ -3247,7 +3256,8 @@ void loop() {
   }
 
   int button_down;
-  change_screen_state |= handle_buttons(button_down);
+  bool button_pressed = handle_buttons(button_down);
+  change_screen_state |= button_pressed;
 
   // Control relay
   if (cfg.desiccantDehumidifier) {
@@ -3263,13 +3273,18 @@ void loop() {
 
       lux = lightMeter.readLightLevel();
       
-      if (display_on && lux < cfg.lightThresholdOff) {
-        Serial.print(lux);
-        Serial.print(" lx < ");
-        Serial.print(cfg.lightThresholdOff);
-        Serial.println(" => turn display off");
-        display_on = false;
-        u8g2.setPowerSave(1);
+      if (display_on && lux < cfg.lightThresholdOff && !button_pressed) {
+        
+        long delta = millis() - lastButtonPressedTime;
+        if (lastButtonPressedTime == 0 || (delta > 10 * 1000)) {
+          lastButtonPressedTime = 0;
+          Serial.print(lux);
+          Serial.print(" lx < ");
+          Serial.print(cfg.lightThresholdOff);
+          Serial.println(" => turn display off");
+          display_on = false;
+          u8g2.setPowerSave(1);
+        }
       } else if (!display_on && lux > cfg.lightThresholdOn) {
         Serial.print(lux);
         Serial.print(" lx > ");
@@ -3277,6 +3292,13 @@ void loop() {
         Serial.println(" => turn display on");
         display_on = true;     
         u8g2.setPowerSave(0); 
+      } else if (!display_on && button_pressed) {
+        Serial.println("Button pressed: turn on display");
+        display_on = true;     
+        u8g2.setPowerSave(0);
+      }
+      if (button_pressed) {
+        lastButtonPressedTime = millis();
       }
 
     if (display_on) {
