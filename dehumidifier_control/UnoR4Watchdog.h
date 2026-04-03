@@ -1,6 +1,7 @@
 /*
   UnoR4Watchdog.h
   Software watchdog for Arduino UNO R4 WiFi / Minima
+  with hardware WDT backstop
 
   Usage:
     #include "UnoR4Watchdog.h"
@@ -38,13 +39,23 @@
 #include <Arduino.h>
 #include <EEPROM.h>
 #include <FspTimer.h>
+#include <WDT.h>
 
 class UnoR4Watchdog {
 public:
-  bool begin(uint32_t timeoutMs = 60000) {
+  bool begin(uint32_t timeoutMs = 60000, uint32_t hwTimeoutMs = 2000) {
     _instance = this;
     _timeoutMs = timeoutMs;
+	_hwTimeoutMs = hwTimeoutMs;
     _lastPollMs = millis();
+    _expired = false;
+
+    // Start hardware WDT first.
+    // On the current Renesas core, WDT.begin(timeout_ms) starts the watchdog
+    // and WDT.refresh() pets it.
+    if (!WDT.begin(_hwTimeoutMs)) {
+      return false;
+    }
 
     uint8_t timerType;
     int8_t timerIndex = FspTimer::get_available_timer(timerType, true);
@@ -126,7 +137,10 @@ private:
 
   volatile uint32_t _lastPollMs = 0;
   volatile int32_t  _lastDebug = -1;
+  volatile bool _expired = false;
+
   uint32_t _timeoutMs = 60000;
+  uint32_t _hwTimeoutMs = 2000;
 
   static uint32_t checksumFor(int32_t s) {
     uint32_t x = (uint32_t)s;
@@ -149,7 +163,8 @@ private:
     const uint32_t now = millis();
     const uint32_t age = now - _lastPollMs;
 
-    if (age >= _timeoutMs) {
+    if (!_expired && age >= _timeoutMs) {
+	  _expired = true;
       // lastDebug has already been mirrored to EEPROM by debug()
           // Persist immediately so the ISR never needs to touch EEPROM/flash.
       saveDebugToEeprom(_lastDebug);
@@ -157,6 +172,10 @@ private:
       __DSB();
       NVIC_SystemReset();
       while (true) { }
+    }
+
+    if (!_expired) {
+      WDT.refresh();
     }
   }
 
