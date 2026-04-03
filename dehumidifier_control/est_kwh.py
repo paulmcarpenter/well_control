@@ -10,7 +10,7 @@ euro_per_kWh = 0.15
 
 pd.set_option("display.float_format", "{:.2f}".format)
 
-for hostname in ('bunker', 'shed', 'staircase'):
+for hostname in ('bunker', 'shed', 'staircase', 'bathroom'):
 
     print()
     print(f'=== {hostname} ===')
