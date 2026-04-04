@@ -2106,6 +2106,7 @@ static void show_file(WiFiClient client, const char *name)
         int len;
         while ((len = file.read(buf, sizeof(buf))) > 0)
         {
+          Watchdog.poll();
           client.write((uint8_t*)buf, len);
         }
       }
@@ -2283,6 +2284,7 @@ static void show_series_json(WiFiClient &client, const char *pathCsv, int maxPoi
   int idx = 0;
 
   while (f.available()) {
+    Watchdog.poll();
     int n = f.readBytesUntil('\n', inbuf, sizeof(inbuf)-1);
     if (n < 10) {
       continue;
