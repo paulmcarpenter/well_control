@@ -650,7 +650,7 @@ void setup() {
       f.close(); 
   }
 
-    // Start 20 s watchdog
+    // Start watchdog
     Watchdog.begin(60000);
     int last;
     if (Watchdog.takeLastDebug(last)) {

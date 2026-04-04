@@ -50,13 +50,6 @@ public:
     _lastPollMs = millis();
     _expired = false;
 
-    // Start hardware WDT first.
-    // On the current Renesas core, WDT.begin(timeout_ms) starts the watchdog
-    // and WDT.refresh() pets it.
-    if (!WDT.begin(_hwTimeoutMs)) {
-      return false;
-    }
-
     uint8_t timerType;
     int8_t timerIndex = FspTimer::get_available_timer(timerType, true);
     if (timerIndex < 0) {
@@ -77,6 +70,13 @@ public:
       return false;
     }
     if (!_timer.start()) {
+      return false;
+    }
+
+    // Start hardware WDT after setting up software watchdog
+    // On the current Renesas core, WDT.begin(timeout_ms) starts the watchdog
+    // and WDT.refresh() pets it.
+    if (!WDT.begin(_hwTimeoutMs)) {
       return false;
     }
 
@@ -140,7 +140,7 @@ private:
   volatile bool _expired = false;
 
   uint32_t _timeoutMs = 60000;
-  uint32_t _hwTimeoutMs = 2000;
+  uint32_t _hwTimeoutMs = 5592;
 
   static uint32_t checksumFor(int32_t s) {
     uint32_t x = (uint32_t)s;
