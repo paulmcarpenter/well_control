@@ -2101,13 +2101,14 @@ static void show_file(WiFiClient client, const char *name)
         }
         client.println("Connection: close");
         client.println();
-        char buf[1024];
+        char buf[2048];
 
         int len;
         while ((len = file.read(buf, sizeof(buf))) > 0)
         {
           Watchdog.poll();
           client.write((uint8_t*)buf, len);
+          yield();
         }
       }
       file.close();
@@ -2258,7 +2259,7 @@ static bool parseCsv13(const char* s,
 
 static void show_series_json(WiFiClient &client, const char *pathCsv, int maxPoints)
 {
-  char inbuf[256], outbuf[256];
+  char inbuf[256], outbuf[2048];
   File f = SD.open(pathCsv);
   if (!f) { send_404(client); return; }
 
