@@ -58,6 +58,7 @@ static bool heater_on_or_cooldown() {
 
 long next_write_to_sd = 0;
 long next_update_state = 0;
+long bathroom_timer = 0;
 long next_turn_off_wifi = 0;
 long next_update_chart = 0;
 long next_update_rtc_time = 0;
@@ -2599,14 +2600,25 @@ static inline bool update_state_bathroom()
     } else {
        fanShouldBeOn = false;
     }
-    
+
+    // In bathroom mode, keep resetting the timer to turn off while
+    // the humidity is still high. The fan should continue running
+    // for this time after the humidity drops.
+    if (fanShouldBeOn) {
+      // Restart the bathroom timer while the fan should be on
+      bathroom_timer = millis() + 1000 * cfg.minTimeOn;
+    }
+    long delta = millis() - bathroom_timer;
+    if (delta < 0) {
+      // Bathroom timer not expired: keep the fan on
+      fanShouldBeOn = true;
+    }
+
     // By default, check again in one second (may get overridden later)
     next_update_state = millis() + 1000;
-
     if (fanShouldBeOn != on_fan) {
-      if (fanShouldBeOn > on_fan) {
-        next_update_state = millis() + 1000 * cfg.minTimeOn;
-      } else {
+      if (fanShouldBeOn < on_fan) {
+        // Min time off
         next_update_state = millis() + 1000 * cfg.minTimeOff;
       }
       on_fan = fanShouldBeOn;
@@ -2630,7 +2642,6 @@ static inline bool update_state()
 
       bool dehumidifierShouldBeOn = false;
       bool fanShouldBeOn = false;
-
 
       if (cfg.hasDehumidifier) {
         dehumidifierShouldBeOn =
