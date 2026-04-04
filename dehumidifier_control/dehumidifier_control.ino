@@ -2310,6 +2310,7 @@ static void show_series_json(WiFiClient &client, const char *pathCsv, int maxPoi
       client.write((uint8_t*)outbuf, p - outbuf);
       p = outbuf;
       m = sizeof(outbuf)-1;
+      yield();
     }
 
     if (!first) {
