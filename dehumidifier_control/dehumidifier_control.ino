@@ -51,6 +51,8 @@ static bool heater_on = false;
 static long heater_start = 0;
 static constexpr long HEATER_MAX_ON_MS = 6000;
 static constexpr long HEATER_COOLDOWN_MS = 60000;
+static long last_update_state_bathroom = 0;
+
 
 static bool heater_on_or_cooldown() {
   return heater_start != 0;
@@ -1106,6 +1108,80 @@ static void write_to_sd()
     f.close();
     Serial.print("Write to log: ");
     Serial.println(buf);
+}
+
+static void initBathroomStateFromLog()
+{ 
+    char filename[256];
+     RTCTime currentTime = getCorrectedRTCTime();
+     sprintf(filename, "/%4d/%02d/%02d.CSV",
+          currentTime.getYear(),
+          Month2int(currentTime.getMonth()),
+          currentTime.getDayOfMonth()
+          );
+
+    Serial.print("Init bathroom state from ");
+    Serial.println(filename);
+
+    File f = SD.open(filename);
+    // skip header
+    char inbuf[256];
+    (void)f.readBytesUntil('\n', inbuf, sizeof(inbuf)-1);
+    bool first = true;
+    long time_last_line = 0;
+    long time_last_fan = 0;
+    while (f.available()) {
+      Watchdog.poll();
+      int n = f.readBytesUntil('\n', inbuf, sizeof(inbuf)-1);
+      if (n < 10) {
+        continue;
+      }
+      inbuf[n] = 0;
+      if (n > 0 && inbuf[n-1] == '\r')
+        inbuf[n-1] = 0;
+
+      // parse using c-string
+      float ti2, hi2, to2, ho2;
+      int fan2, dehum2;
+      // (use a small helper with sscanf on line.c_str())
+      int y,mo,da,hh,mm,ss,nan;
+
+      if (!parseCsv13(inbuf, y,mo,da,hh,mm,ss, ti2,hi2,to2,ho2, fan2,dehum2,nan)) {
+        continue;
+      }
+  
+      long now_time = hh*3600 + mm*60 + ss;
+      if (!fan2) {
+        float dew = calc_dew_point(ti2, hi2);
+        if (first) {
+          average_dew_point = dew;
+        } else {
+          long delta = 1000 * (now_time - time_last_line);
+          update_average_dew_point(dew, delta);
+        }
+        first = false;
+      }
+      time_last_line = now_time;
+      if (fan2) {
+        time_last_fan = now_time;
+      } else {
+        time_last_fan = 0;
+      }
+    }
+    f.close();
+
+    if (!first) {
+      last_update_state_bathroom = millis();
+    }
+
+    if (time_last_fan != 0) {
+        long real_time_now = 3600 * currentTime.getHour() + 60 * currentTime.getMinutes() + currentTime.getSeconds();
+        long delta = real_time_now - time_last_fan;
+        if (delta > 0) {
+          bathroom_timer = millis() + 1000 * delta;
+          on_fan = true;
+        }
+    }
 }
 
 static void update_icons(int include_menu)
@@ -2591,7 +2667,10 @@ static bool handle_web_server()
 
 // 
 
-long last_update_state_bathroom = 0;
+static void update_average_dew_point(float dew, long delta) {
+    double expVal = exp( -1.0 * delta / cfg.bathroomTimePeriodMins * 60 * 1000);
+    average_dew_point = average_dew_point + (dew - average_dew_point) * expVal; 
+}
 
 static inline bool update_state_bathroom()
 {
@@ -2602,8 +2681,7 @@ static inline bool update_state_bathroom()
       if (!on_fan) {
         // Update averages only if the fan isn't on
         long delta = millis() - last_update_state_bathroom;
-        double expVal = exp( -1.0 * delta / cfg.bathroomTimePeriodMins * 60 * 1000);
-        average_dew_point = average_dew_point + (dew - average_dew_point) * expVal; 
+        update_average_dew_point(dew, delta);
         last_update_state_bathroom = millis();
       }
     }
@@ -2919,6 +2997,11 @@ static inline void wifi_connect_or_disconnect(int button_down)
 
                 // Write to boot log now that we have the time
                 write_boot_log("BOOT");
+
+                if (cfg.bathroom) {
+                  message("Initializing bathroom state from log");
+                  initBathroomStateFromLog();
+                }
               }
             }
 
