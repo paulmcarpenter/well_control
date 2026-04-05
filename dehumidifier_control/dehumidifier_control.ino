@@ -652,16 +652,28 @@ void setup() {
 
     // Start watchdog
     Watchdog.begin(60000);
-    int last;
-    if (Watchdog.takeLastDebug(last)) {
-      Serial.print("Recovered watchdog debug checkpoint: ");
-      Serial.println(last);
-      #if 1
+    int lastEEPROM, lastNoInit;
+    bool haveEEPROM = Watchdog.takeLastDebug(lastEEPROM);
+    bool haveNoInit = Watchdog.takeLastDebugNoInit(lastNoInit);
+    if (haveEEPROM || haveNoInit) {
       File f = SD.open("BOOT.LOG", FILE_WRITE);
-      f.print("Recovered watchdog debug checkpoint: ");
-      f.println(last);
+      Serial.print("Recovered watchdog debug checkpoint");
+      f.print("Recovered watchdog debug checkpoint");
+      if (haveEEPROM) {
+        Serial.print(" from EEPROM: ");
+        f.print(" from EEPROM: ");
+        Serial.print(lastEEPROM);
+        f.print(lastEEPROM);
+      }
+      if (haveNoInit) {
+        Serial.print(" from .noinit: ");
+        f.print(" from .noinit: ");
+        Serial.print(lastNoInit);
+        f.print(lastNoInit);
+      }
+      Serial.println();
+      f.println();
       f.close();  
-      #endif
     }
 
     Watchdog.debug(123);

@@ -98,6 +98,7 @@ public:
   void debug(int s) {
     //noInterrupts();
     _lastDebug = s;
+    saveDebugToNoinit(s);
     //interrupts();
   }
 
@@ -117,6 +118,16 @@ public:
     return true;
   }
 
+  bool takeLastDebugNoInit(int &out) {
+    if (!isValid(_persist)) {
+      return false;
+    }
+    out = _persist.lastDebug;
+    Record empty{};
+    _persist = empty;
+    return true;
+  }
+
   void clearStoredDebug() {
     Record empty{};
     EEPROM.put(EEPROM_ADDR, empty);
@@ -129,6 +140,7 @@ private:
     uint32_t checksum;
   };
 
+  static Record _persist __attribute__((section(".noinit")));
   static constexpr int EEPROM_ADDR = 6000;
   static constexpr uint32_t MAGIC = 0x57444731UL; // "WDG1"
 
@@ -149,6 +161,12 @@ private:
 
   static bool isValid(const Record &r) {
     return (r.magic == MAGIC) && (r.checksum == checksumFor(r.lastDebug));
+  }
+
+  void saveDebugToNoinit(int32_t s) {
+    _persist.magic = MAGIC;
+    _persist.lastDebug = s;
+    _persist.checksum = checksumFor(s);
   }
 
   void saveDebugToEeprom(int32_t s) {
@@ -187,7 +205,7 @@ private:
 };
 
 UnoR4Watchdog *UnoR4Watchdog::_instance = nullptr;
-
+UnoR4Watchdog::Record UnoR4Watchdog::_persist = Record{};
 
 // -----------------------------------------------------------------------------
 // Global wrappers matching your requested API
