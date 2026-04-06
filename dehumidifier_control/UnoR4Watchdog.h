@@ -205,7 +205,7 @@ private:
 };
 
 UnoR4Watchdog *UnoR4Watchdog::_instance = nullptr;
-UnoR4Watchdog::Record UnoR4Watchdog::_persist = Record{};
+UnoR4Watchdog::Record UnoR4Watchdog::_persist __attribute__((section(".noinit")));
 
 // -----------------------------------------------------------------------------
 // Global wrappers matching your requested API
