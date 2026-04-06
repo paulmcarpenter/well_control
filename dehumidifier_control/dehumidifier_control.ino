@@ -1547,7 +1547,8 @@ void show_config_json(WiFiClient &client) {
       ",\"ntfyServer\":\"%s\""
       ",\"ntfyTopic\":\"%s\""
       ",\"gitCommitId\":\"%08x\"\r\n"
-      ",\"gitDirty\":%s}\r\n",
+      ",\"gitDirty\":%s"
+      ",\"wdtMaxDelta\":%d}\r\n",
       description_escaped,
       hostname_escaped,
       cfg.hasFan ? "true" : "false",
@@ -1568,7 +1569,10 @@ void show_config_json(WiFiClient &client) {
       ntfy_server_escaped,
       cfg.ntfyTopic,
       (int)GIT_COMMIT_ID,
-      GIT_DIRTY ? "true" : "false");
+      GIT_DIRTY ? "true" : "false",
+      Watchdog.getMaxDelta());
+  
+  Watchdog.clearMaxDelta();
 
   if (n >= (int)sizeof(buf))
       n = sizeof(buf) - 1; // truncated
@@ -3325,10 +3329,19 @@ static void maybeSendNtfyHumidityAlert() {
   }
 }
 
+long lastPrint = 0;
+
 void loop() {
 
   Watchdog.poll();
   Watchdog.debug(10);
+
+  long d = millis() - lastPrint;
+  if (d > 1000) {
+      Serial.print("maxDelta ");
+      Serial.println(Watchdog.getMaxDelta());
+      lastPrint = millis();
+  }
 
   long millis_at_start = millis();
 

@@ -71,6 +71,8 @@ public:
     _lastPollMs = millis();
     _expired = false;
     _hasMCP = hasMCP;
+    _maxDelta = 0;
+    _lastInterrupt = 0;
 
     uint8_t timerType;
     int8_t timerIndex = FspTimer::get_available_timer(timerType, true);
@@ -126,6 +128,14 @@ public:
     //interrupts();
   }
 
+  int getMaxDelta() {
+    return _maxDelta;
+  }
+
+  void clearMaxDelta() {
+    _maxDelta = 0;
+  }
+
   // Returns true once after a reset if a saved debug checkpoint exists.
   bool takeLastDebug(int &out) {
     Record r;
@@ -167,6 +177,8 @@ private:
   uint32_t _timeoutMs = 60000;
   uint32_t _hwTimeoutMs;
   bool _hasMCP = false;
+  int _maxDelta = 0;
+  int _lastInterrupt = 0;
 
   static uint32_t checksumFor(int32_t s) {
     uint32_t x = (uint32_t)s;
@@ -190,6 +202,12 @@ private:
     const uint32_t now = millis();
     const uint32_t age = now - _lastPollMs;
 
+    if (_lastInterrupt) {
+      int lastDelta = millis() - _lastInterrupt;
+      _maxDelta = (lastDelta > _maxDelta) ? lastDelta : _maxDelta;
+    }
+    _lastInterrupt = millis();
+
     if (!_expired && age >= _timeoutMs) {
 	  _expired = true;
       // lastDebug has already been mirrored to EEPROM by debug()
@@ -201,9 +219,7 @@ private:
       while (true) { }
     }
 
-    if (!_expired) {
-      WDT.refresh();
-    }
+    WDT.refresh();
   }
 
   static void timerCallback(timer_callback_args_t *) {
