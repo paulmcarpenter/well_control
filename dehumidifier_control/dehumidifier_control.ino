@@ -516,6 +516,91 @@ static void error(const char *msgStr)
   message(msgStr);
   while (1) delay(100);
 }
+// Write one byte to SH1106 display RAM.
+// page:   0..7
+// column: 0..131
+// value:  byte to store
+void sh1106WriteByte(uint8_t i2cAddr, uint8_t page, uint8_t column, uint8_t value) {
+  if (page > 7) page = 7;
+  if (column > 131) column = 131;
+
+  // SH1106 RAM is 132 columns wide, often shifted by +2
+  uint8_t col = column + 2;
+
+  Wire.beginTransmission(i2cAddr);
+  Wire.write(0x00);                    // command mode
+  Wire.write(0xB0 | page);             // page address
+  Wire.write(0x00 | (col & 0x0F));     // lower column nibble
+  Wire.write(0x10 | (col >> 4));       // upper column nibble
+  Wire.endTransmission();
+
+  Wire.beginTransmission(i2cAddr);
+  Wire.write(0x40);                    // data mode
+  Wire.write(value);
+  Wire.endTransmission();
+}
+
+// Read one byte from SH1106 display RAM.
+// page:   0..7
+// column: 0..131
+//
+// Returns the byte stored at that page/column.
+uint8_t sh1106ReadByte(uint8_t i2cAddr, uint8_t page, uint8_t column) {
+  if (page > 7) page = 7;
+  if (column > 131) column = 131;
+
+  // SH1106 has 132 columns, often shifted by +2 for visible 128 columns
+  uint8_t col = column + 2;
+
+  // Set page and column address
+  Wire.beginTransmission(i2cAddr);
+  Wire.write(0x00);                    // command mode
+  Wire.write(0xB0 | page);             // page address
+  Wire.write(0x00 | (col & 0x0F));     // lower column nibble
+  Wire.write(0x10 | (col >> 4));       // upper column nibble
+  Wire.endTransmission();
+
+  // Switch to data read mode
+  Wire.beginTransmission(i2cAddr);
+  Wire.write(0x40);                    // data mode
+  Wire.endTransmission(false);         // repeated start
+
+  // First byte returned is usually a dummy byte
+  Wire.requestFrom((int)i2cAddr, 2);
+
+  uint8_t dummy = 0;
+  uint8_t value = 0;
+
+  if (Wire.available()) {
+    dummy = Wire.read();
+  }
+  if (Wire.available()) {
+    value = Wire.read();
+  }
+
+  return value;
+}
+
+
+void mcpWriteDebugByte(uint8_t value) {
+  // GPA configured as outputs
+  Wire.beginTransmission(0x20);
+  Wire.write(0x14); // OLATA register
+  Wire.write(value);
+  Wire.endTransmission();
+}
+
+int mcpReadDebugByte() {
+  Wire.beginTransmission(0x20);
+  Wire.write(0x14); // GPIOA register
+  Wire.endTransmission(false);
+
+  Wire.requestFrom(0x20, 1);
+  if (Wire.available()) {
+    return Wire.read();
+  }
+  return -1;
+}
 
 void setup() {
   // put your setup code here, to run once:
@@ -523,7 +608,30 @@ void setup() {
   while (!Serial) {
     ; // wait for serial port to connect. Needed for native USB port only
   }
-  delay(1000); // to not lose serial
+  delay(5000); // to not lose serial
+  Wire.begin();
+  Wire.setClock(50000);
+  Wire.setWireTimeout(5000);   // in us: prevent lockups
+
+  int b = mcpReadDebugByte();
+  Serial.print("Debug byte: ");
+  Serial.println(b);
+  mcpWriteDebugByte(b+1);
+  b = mcpReadDebugByte();
+  Serial.print("New debug byte: ");
+  Serial.println(b);
+
+  Serial.println("Start watchdog");
+  WDT.begin(5000);
+
+  int waiting = 0;
+  while (1) {
+    Serial.print("Waiting ");
+    Serial.println(waiting);
+    delay(1000);
+    waiting++;
+  }
+
 
   Serial.print("Commit ID: 0x");
   Serial.println(GIT_COMMIT_ID, HEX);
@@ -539,9 +647,6 @@ void setup() {
 
   // Initialize display
 
-  Wire.begin();
-  Wire.setClock(50000);
-  Wire.setWireTimeout(5000);   // in us: prevent lockups
 
   u8g2.begin();
   u8g2.sendF("c", 0xA7);  // invert black/white
