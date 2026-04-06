@@ -64,7 +64,7 @@ int mcpReadDebugByte() {
 
 class UnoR4Watchdog {
 public:
-  bool begin(bool hasMCP, uint32_t timeoutMs = 60000, uint32_t hwTimeoutMs = 2000) {
+  bool begin(bool hasMCP, uint32_t timeoutMs = 60000, uint32_t hwTimeoutMs = 5592) {
     _instance = this;
     _timeoutMs = timeoutMs;
 	  _hwTimeoutMs = hwTimeoutMs;
@@ -165,7 +165,7 @@ private:
   volatile bool _expired = false;
 
   uint32_t _timeoutMs = 60000;
-  uint32_t _hwTimeoutMs = 5592;
+  uint32_t _hwTimeoutMs;
   bool _hasMCP = false;
 
   static uint32_t checksumFor(int32_t s) {
