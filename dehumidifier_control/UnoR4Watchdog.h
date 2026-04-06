@@ -40,15 +40,37 @@
 #include <EEPROM.h>
 #include <FspTimer.h>
 #include <WDT.h>
+#include <Adafruit_MCP23X17.h>  // I2C buttons
+
+void mcpWriteDebugByte(uint8_t value) {
+  // GPA configured as outputs
+  Wire.beginTransmission(0x20);
+  Wire.write(0x15); // OLATB register
+  Wire.write(value);
+  Wire.endTransmission();
+}
+
+int mcpReadDebugByte() {
+  Wire.beginTransmission(0x20);
+  Wire.write(0x15); // OLATB register
+  Wire.endTransmission(false);
+
+  Wire.requestFrom(0x20, 1);
+  if (Wire.available()) {
+    return Wire.read();
+  }
+  return -1;
+}
 
 class UnoR4Watchdog {
 public:
-  bool begin(uint32_t timeoutMs = 60000, uint32_t hwTimeoutMs = 2000) {
+  bool begin(bool hasMCP, uint32_t timeoutMs = 60000, uint32_t hwTimeoutMs = 2000) {
     _instance = this;
     _timeoutMs = timeoutMs;
-	_hwTimeoutMs = hwTimeoutMs;
+	  _hwTimeoutMs = hwTimeoutMs;
     _lastPollMs = millis();
     _expired = false;
+    _hasMCP = hasMCP;
 
     uint8_t timerType;
     int8_t timerIndex = FspTimer::get_available_timer(timerType, true);
@@ -98,7 +120,9 @@ public:
   void debug(int s) {
     //noInterrupts();
     _lastDebug = s;
-    saveDebugToNoinit(s);
+    if (_hasMCP) {
+      mcpWriteDebugByte(s);
+    }
     //interrupts();
   }
 
@@ -118,16 +142,6 @@ public:
     return true;
   }
 
-  bool takeLastDebugNoInit(int &out) {
-    if (!isValid(_persist)) {
-      return false;
-    }
-    out = _persist.lastDebug;
-    Record empty{};
-    _persist = empty;
-    return true;
-  }
-
   void clearStoredDebug() {
     Record empty{};
     EEPROM.put(EEPROM_ADDR, empty);
@@ -140,7 +154,6 @@ private:
     uint32_t checksum;
   };
 
-  static Record _persist __attribute__((section(".noinit")));
   static constexpr int EEPROM_ADDR = 6000;
   static constexpr uint32_t MAGIC = 0x57444731UL; // "WDG1"
 
@@ -153,6 +166,7 @@ private:
 
   uint32_t _timeoutMs = 60000;
   uint32_t _hwTimeoutMs = 5592;
+  bool _hasMCP = false;
 
   static uint32_t checksumFor(int32_t s) {
     uint32_t x = (uint32_t)s;
@@ -163,11 +177,6 @@ private:
     return (r.magic == MAGIC) && (r.checksum == checksumFor(r.lastDebug));
   }
 
-  void saveDebugToNoinit(int32_t s) {
-    _persist.magic = MAGIC;
-    _persist.lastDebug = s;
-    _persist.checksum = checksumFor(s);
-  }
 
   void saveDebugToEeprom(int32_t s) {
     Record r;
@@ -205,7 +214,7 @@ private:
 };
 
 UnoR4Watchdog *UnoR4Watchdog::_instance = nullptr;
-UnoR4Watchdog::Record UnoR4Watchdog::_persist __attribute__((section(".noinit")));
+
 
 // -----------------------------------------------------------------------------
 // Global wrappers matching your requested API

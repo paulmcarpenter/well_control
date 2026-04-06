@@ -582,25 +582,7 @@ uint8_t sh1106ReadByte(uint8_t i2cAddr, uint8_t page, uint8_t column) {
 }
 
 
-void mcpWriteDebugByte(uint8_t value) {
-  // GPA configured as outputs
-  Wire.beginTransmission(0x20);
-  Wire.write(0x14); // OLATA register
-  Wire.write(value);
-  Wire.endTransmission();
-}
 
-int mcpReadDebugByte() {
-  Wire.beginTransmission(0x20);
-  Wire.write(0x14); // GPIOA register
-  Wire.endTransmission(false);
-
-  Wire.requestFrom(0x20, 1);
-  if (Wire.available()) {
-    return Wire.read();
-  }
-  return -1;
-}
 
 void setup() {
   // put your setup code here, to run once:
@@ -612,26 +594,6 @@ void setup() {
   Wire.begin();
   Wire.setClock(50000);
   Wire.setWireTimeout(5000);   // in us: prevent lockups
-
-  int b = mcpReadDebugByte();
-  Serial.print("Debug byte: ");
-  Serial.println(b);
-  mcpWriteDebugByte(b+1);
-  b = mcpReadDebugByte();
-  Serial.print("New debug byte: ");
-  Serial.println(b);
-
-  Serial.println("Start watchdog");
-  WDT.begin(5000);
-
-  int waiting = 0;
-  while (1) {
-    Serial.print("Waiting ");
-    Serial.println(waiting);
-    delay(1000);
-    waiting++;
-  }
-
 
   Serial.print("Commit ID: 0x");
   Serial.println(GIT_COMMIT_ID, HEX);
@@ -671,22 +633,7 @@ void setup() {
     Serial.println("Exterior SHT31 found!");
   }
 
-  if (cfg.buttonsOnMCP) {
-    // e.g. bunker shed
-    if (!mcp.begin_I2C(0x20)) {
-      error("MCP23017 not found");
-      while (1);
-    }
-    Serial.println("MCP23017 ready");
-    mcp.pinMode(BUTTON0_PIN_MCP, INPUT_PULLUP);
-    mcp.pinMode(BUTTON1_PIN_MCP, INPUT_PULLUP);
-    mcp.pinMode(BUTTON2_PIN_MCP, INPUT_PULLUP);
-  } else {
-    // e.g. shed
-    pinMode(BUTTON0_PIN, INPUT_PULLUP);
-    pinMode(BUTTON1_PIN, INPUT_PULLUP);
-    pinMode(BUTTON2_PIN, INPUT_PULLUP);   
-  }
+
   // ===
   if (cfg.bathroom) {
     pinMode(LIGHT_SWITCH_PIN, INPUT);
@@ -758,11 +705,14 @@ void setup() {
   }
 
     // Start watchdog
-    Watchdog.begin(60000);
-    int lastEEPROM, lastNoInit;
+    Watchdog.begin(cfg.buttonsOnMCP, 60000);
+    int lastEEPROM;
     bool haveEEPROM = Watchdog.takeLastDebug(lastEEPROM);
-    bool haveNoInit = Watchdog.takeLastDebugNoInit(lastNoInit);
-    if (haveEEPROM || haveNoInit) {
+    bool haveDebugMCP = false;
+    if (cfg.buttonsOnMCP) {
+      haveDebugMCP = swrf || wdtrf;
+    }
+    if (haveEEPROM || haveDebugMCP) {
       File f = SD.open("BOOT.LOG", FILE_WRITE);
       Serial.print("Recovered watchdog debug checkpoint");
       f.print("Recovered watchdog debug checkpoint");
@@ -772,9 +722,10 @@ void setup() {
         Serial.print(lastEEPROM);
         f.print(lastEEPROM);
       }
-      if (haveNoInit) {
-        Serial.print(" from .noinit: ");
-        f.print(" from .noinit: ");
+      if (haveDebugMCP) {
+        Serial.print(" from MCP: ");
+        f.print(" from MCP: ");
+        int lastNoInit = mcpReadDebugByte();
         Serial.print(lastNoInit);
         f.print(lastNoInit);
       }
@@ -783,8 +734,9 @@ void setup() {
       f.close();  
     }
 
-    Watchdog.debug(123);
     #if 0
+
+    Watchdog.debug(mcpReadDebugByte() + 1);
     // Code to test watchdog timer
     for (int i=0; i<100; i++) {
       char buf[128];
@@ -793,6 +745,23 @@ void setup() {
       delay(1000);
     }
     #endif
+
+    if (cfg.buttonsOnMCP) {
+    // e.g. bunker shed
+    if (!mcp.begin_I2C(0x20)) {
+      error("MCP23017 not found");
+      while (1);
+    }
+    Serial.println("MCP23017 ready");
+    mcp.pinMode(BUTTON0_PIN_MCP, INPUT_PULLUP);
+    mcp.pinMode(BUTTON1_PIN_MCP, INPUT_PULLUP);
+    mcp.pinMode(BUTTON2_PIN_MCP, INPUT_PULLUP);
+  } else {
+    // e.g. shed
+    pinMode(BUTTON0_PIN, INPUT_PULLUP);
+    pinMode(BUTTON1_PIN, INPUT_PULLUP);
+    pinMode(BUTTON2_PIN, INPUT_PULLUP);   
+  }
 }
 
 #if 0
@@ -3331,7 +3300,7 @@ static void maybeSendNtfyHumidityAlert() {
 void loop() {
 
   Watchdog.poll();
-  Watchdog.debug(1000);
+  Watchdog.debug(10);
 
   long millis_at_start = millis();
 
@@ -3354,13 +3323,13 @@ void loop() {
 
   bool busyWeb = false;
 
-  Watchdog.debug(2000);
+  Watchdog.debug(11);
   if (server_running) {
       // Required for ArduinoMDNS library
       mdns.run();
       busyWeb = handle_web_server();
   }
-  Watchdog.debug(3000);
+  Watchdog.debug(12);
 
   int change_screen_state = 0;
 
@@ -3540,9 +3509,9 @@ void loop() {
   }
   counter_disp --;
 
-  Watchdog.debug(4000);
+  Watchdog.debug(13);
   wifi_connect_or_disconnect(button_down);
-  Watchdog.debug(5000);
+  Watchdog.debug(14);
   if (setRTC && server_running) {
     delta = (signed long)(millis() - next_update_rtc_time);
     if (delta >= 0) {
@@ -3555,7 +3524,7 @@ void loop() {
   // Do not run the loop more than once every 10 ms
   // Don't delay when serving web pages
 
-  Watchdog.debug(6000);
+  Watchdog.debug(15);
   if (!busyWeb) {
     long delta = millis() - millis_at_start;
     if (delta < 10) {
