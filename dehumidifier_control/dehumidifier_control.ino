@@ -1157,6 +1157,10 @@ static void initBathroomStateFromLog()
           average_dew_point = dew;
         } else {
           long delta = 1000 * (now_time - time_last_line);
+          Serial.print("update_average_dew_point ");
+          Serial.print(dew);
+          Serial.print(" delta: ");
+          Serial.println(delta);
           update_average_dew_point(dew, delta);
         }
         first = false;
@@ -1182,6 +1186,10 @@ static void initBathroomStateFromLog()
           on_fan = true;
         }
     }
+    Serial.print("average_dew_point ");
+    Serial.println(average_dew_point);
+    Serial.print("bathroom_timer ");
+    Serial.println(bathroom_timer);
 }
 
 static void update_icons(int include_menu)
