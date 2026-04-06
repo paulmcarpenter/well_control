@@ -2540,6 +2540,7 @@ static bool handle_web_server()
   }
   #endif /* USE_MATRIX */
 
+  Watchdog.debug(100);
   WiFiClient client = server.available();   // listen for incoming clients
   bool setConfig = false;
   bool doDelete = false;
@@ -2557,6 +2558,7 @@ static bool handle_web_server()
   
   bool done = false;
 
+  Watchdog.debug(101);
   while (!done && client.connected() && (millis() - start) < 1000) {
 
     char currentLine[256];
@@ -2590,12 +2592,16 @@ static bool handle_web_server()
 
       if (filename_only[0] == 0) {
         Serial.println("Show index.html");
+          Watchdog.debug(102);
         show_file(client, "index.htm");
       } else if (strncmp(filename, "config.json", 11) == 0) {
+          Watchdog.debug(103);
         show_config_json(client);
       } else if (strncmp(filename, "status.json", 11) == 0) {
+          Watchdog.debug(104);
         show_status_json(client);
       }  else if (strncmp(filename, "series.json", 11) == 0) {
+        Watchdog.debug(105);
           // extract ?path=... and ?max=...
           const char *q = strchr(filename, '?');
 
@@ -2603,6 +2609,7 @@ static bool handle_web_server()
           int maxPoints = 300;
 
           if (q) {
+        Watchdog.debug(106);
             const char *p;
 
             // path=
@@ -2626,7 +2633,7 @@ static bool handle_web_server()
                 path += c;
               }
             }
-
+        Watchdog.debug(107);
             // max=
             p = strstr(q, "max=");
             if (p) {
@@ -2634,13 +2641,18 @@ static bool handle_web_server()
             }
           }
 
+        Watchdog.debug(108);
+
           Serial.print("Series request: ");
           Serial.print(path);
           Serial.print(" points ");
           Serial.println(maxPoints);
 
+        Watchdog.debug(109);
           show_series_json(client, path.c_str(), maxPoints);
+        Watchdog.debug(110);
       } else if (strncmp(filename, "list.json", 9) == 0) {
+        Watchdog.debug(111);
         // extract ?dir=...
         const char *q = strchr(filename, '?');
         String dir = "/";
@@ -2668,30 +2680,39 @@ static bool handle_web_server()
             }
           }
         }
+        Watchdog.debug(112);
         show_list_json(client, dir.c_str());
+        Watchdog.debug(113);
       } else if (strcmp(filename, "config.html") == 0) {
+        Watchdog.debug(114);
         Serial.println("Show config");
         show_config(client);
       } else {
+        Watchdog.debug(115);
         Serial.print("Show file:");
         Serial.println(filename_only);
         show_file(client, filename_only);
       }
     } else if (strncmp(currentLine, "POST ", 5) == 0) {
+      Watchdog.debug(116);
       String line = currentLine;
       int sp1 = line.indexOf(' ');
       int sp2 = line.indexOf(' ', sp1 + 1);
       String path = line.substring(sp1 + 1, sp2);
 
       if (path.startsWith("/upload")) {
+        Watchdog.debug(117);
         handle_upload(client, path);
       } else if (path == "/save") {
+        Watchdog.debug(118);
         setConfig = true;
       } else if (path == "/heater") {
+        Watchdog.debug(119);
         doHeater = true;
       }
 #ifdef ALLOW_DELETE_VIA_WEB
       else if (path.startsWith("/delete")) {
+        Watchdog.debug(120);
         doDelete = true;
       }
 #endif
@@ -2700,11 +2721,13 @@ static bool handle_web_server()
       }
     }
   }
+  Watchdog.debug(121);
 
   if (setConfig || doDelete || doHeater) {
     // Serial.println("Read body");
     String body = "";
     unsigned long t0 = millis();
+      Watchdog.debug(122);
     while (client.connected() && (millis() - t0) < 500) {
       while (client.available()) {  
         char c = client.read();             // read a byte, then
@@ -2715,10 +2738,12 @@ static bool handle_web_server()
       }
       yield();
     }
+      Watchdog.debug(123);
     // Serial.println("Done read body");
 
     if (setConfig) {
 
+      Watchdog.debug(124);
       int oldLoggingInterval = cfg.loggingInterval;
       parseConfig(body);
 
@@ -2734,6 +2759,7 @@ static bool handle_web_server()
     }
 #ifdef ALLOW_DELETE_VIA_WEB
     else if (doDelete) {
+      Watchdog.debug(125);
       handle_delete(client, body);
     }
 #endif
@@ -2741,10 +2767,12 @@ static bool handle_web_server()
       handle_heater(client, body);
     }
   }
+  Watchdog.debug(126);
 
   // close the connection:
   client.stop();
   Serial.println("client disconnected");
+  Watchdog.debug(127);
   return true;
 }
 
