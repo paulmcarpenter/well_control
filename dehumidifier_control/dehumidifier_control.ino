@@ -1180,7 +1180,8 @@ static void initBathroomStateFromLog()
 
     if (time_last_fan != 0) {
         long real_time_now = 3600 * currentTime.getHour() + 60 * currentTime.getMinutes() + currentTime.getSeconds();
-        long delta = real_time_now - time_last_fan;
+        long time_end_fan = time_last_fan + 1000 * cfg.minTimeOn;
+        long delta = time_end_fan - real_time_now;
         if (delta > 0) {
           bathroom_timer = millis() + 1000 * delta;
           on_fan = true;
