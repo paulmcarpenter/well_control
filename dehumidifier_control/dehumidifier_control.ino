@@ -2677,7 +2677,7 @@ static bool handle_web_server()
 // 
 
 static void update_average_dew_point(float dew, long delta) {
-    double expVal = exp( -1.0 * delta / cfg.bathroomTimePeriodMins * 60 * 1000);
+    double expVal = exp( -1.0 * delta / (cfg.bathroomTimePeriodMins * 60 * 1000));
     average_dew_point = average_dew_point + (dew - average_dew_point) * expVal; 
 }
 
