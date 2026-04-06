@@ -1234,8 +1234,10 @@ static void initBathroomStateFromLog()
           Serial.print("update_average_dew_point ");
           Serial.print(dew);
           Serial.print(" delta: ");
-          Serial.println(delta);
+          Serial.print(delta);
+          Serial.print(" is ");
           update_average_dew_point(dew, delta);
+          Serial.println(average_dew_point);
         }
         first = false;
       }
@@ -2783,8 +2785,8 @@ static bool handle_web_server()
 // 
 
 static void update_average_dew_point(float dew, long delta) {
-    double expVal = exp( -1.0 * delta / (cfg.bathroomTimePeriodMins * 60 * 1000));
-    average_dew_point = average_dew_point + (dew - average_dew_point) * expVal; 
+    double expVal = exp( -1.0 * delta / (cfg.bathroomTimePeriodMins * 60 * 1000)); // small
+    average_dew_point = dew + expVal * (average_dew_point - dew);
 }
 
 static inline bool update_state_bathroom()
