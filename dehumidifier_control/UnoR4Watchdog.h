@@ -214,6 +214,7 @@ private:
 
     WDT.refresh();
 
+#if 0
     if (!_expired && age >= _timeoutMs) {
       char buf[1024];
       snprintf(buf, sizeof(buf), "Software watchdog %d", (int)_lastDebug);
@@ -232,6 +233,7 @@ private:
           WDT.refresh();
        }
     }
+#endif
   }
 
   static void timerCallback(timer_callback_args_t *) {
