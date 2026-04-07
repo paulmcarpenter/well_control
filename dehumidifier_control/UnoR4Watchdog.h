@@ -115,6 +115,7 @@ public:
 
   void poll() {
     //noInterrupts();
+    WDT.refresh();
     _lastPollMs = millis();
     //interrupts();
   }
@@ -208,7 +209,10 @@ private:
     }
     _lastInterrupt = millis();
 
+    WDT.refresh();
+
     if (!_expired && age >= _timeoutMs) {
+      mcpWriteDebugByte(250);
 	  _expired = true;
       // lastDebug has already been mirrored to EEPROM by debug()
           // Persist immediately so the ISR never needs to touch EEPROM/flash.
@@ -218,8 +222,6 @@ private:
       NVIC_SystemReset();
       while (true) { }
     }
-
-    WDT.refresh();
   }
 
   static void timerCallback(timer_callback_args_t *) {
