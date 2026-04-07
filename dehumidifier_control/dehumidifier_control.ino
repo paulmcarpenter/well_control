@@ -458,7 +458,7 @@ static void updateTimeRTC() {
   saveConfig();
 }
 
-static void message(const char *msgStr) {
+void message(const char *msgStr) {
     Serial.println(msgStr);
 
     // Turn display on if necessary

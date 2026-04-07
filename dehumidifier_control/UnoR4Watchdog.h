@@ -42,6 +42,8 @@
 #include <WDT.h>
 #include <Adafruit_MCP23X17.h>  // I2C buttons
 
+void message(const char *msgStr);
+
 void mcpWriteDebugByte(uint8_t value) {
   // GPA configured as outputs
   Wire.beginTransmission(0x20);
@@ -199,6 +201,7 @@ private:
     EEPROM.put(EEPROM_ADDR, r);
   }
 
+
   void handleTimerTick() {
     const uint32_t now = millis();
     const uint32_t age = now - _lastPollMs;
@@ -212,15 +215,22 @@ private:
     WDT.refresh();
 
     if (!_expired && age >= _timeoutMs) {
+      char buf[1024];
+      snprintf(buf, sizeof(buf), "Software watchdog %d", (int)_lastDebug);
+      buf[sizeof(buf)-1] = 0;
+      message(buf);
+
       mcpWriteDebugByte(250);
 	  _expired = true;
       // lastDebug has already been mirrored to EEPROM by debug()
           // Persist immediately so the ISR never needs to touch EEPROM/flash.
-      saveDebugToEeprom(_lastDebug);
+      // saveDebugToEeprom(_lastDebug);
 
-      __DSB();
-      NVIC_SystemReset();
-      while (true) { }
+      // __DSB();
+      // NVIC_SystemReset();
+      while (true) { 
+          WDT.refresh();
+       }
     }
   }
 
