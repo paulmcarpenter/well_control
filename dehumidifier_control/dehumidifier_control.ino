@@ -2284,6 +2284,9 @@ static void show_file(WiFiClient client, const char *name)
         while ((len = file.read(buf, sizeof(buf))) > 0)
         {
           Watchdog.poll();
+          if (!client.connected()) {
+            break;
+          }
           client.write((uint8_t*)buf, len);
           yield();
         }
@@ -2484,6 +2487,9 @@ static void show_series_json(WiFiClient &client, const char *pathCsv, int maxPoi
 
     if (m < 2 + (8 + 1) * 7 + 10 ) {
       // May not fit, so write out buffer so far
+      if (!client.connected()) {
+        break;
+      }
       client.write((uint8_t*)outbuf, p - outbuf);
       p = outbuf;
       m = sizeof(outbuf)-1;
