@@ -3,6 +3,13 @@ import os
 import re
 import pandas as pd # Use source dotprofile if venv not loaded
 
+use_colours = True
+
+def blue(s):
+	return '\033[1;34m' + s + '\033[0;m'  if use_colours else s
+
+def green(s):
+    return '\033[1;32m' + s + '\033[0;m'  if use_colours else s
 
 fan_kW = 0.01
 dehum_kW = 0.3
@@ -10,11 +17,12 @@ euro_per_kWh = 0.15
 
 pd.set_option("display.float_format", "{:.2f}".format)
 
-for hostname in ('bunker', 'shed', 'staircase', 'bathroom'):
+results = {}
 
-    print()
-    print(f'=== {hostname} ===')
-    print()
+# Collect the results
+hostnames = ['bunker', 'shed', 'staircase', 'bathroom']
+
+for hostname in hostnames:
 
     def get_files(formats, prefix):
         d = os.listdir(prefix)
@@ -79,9 +87,27 @@ for hostname in ('bunker', 'shed', 'staircase', 'bathroom'):
     result.set_index("date")
     result["kWh"] = result["fan_on_h"] * fan_kW + result["dehum_on_h"] * dehum_kW
     result["cost"] = result["kWh"] * euro_per_kWh
-    print(result.to_string(index=False))
-    print()
+    results[hostname] = result
 
+print()
+print(blue(f'==== Daily ===='))
+
+for hostname in hostnames:
+
+    print()
+    print(green(f'=== {hostname} ==='))
+    #print()
+
+    print(results[hostname].to_string(index=False))
+
+print()
+print(blue(f'==== Monthly ===='))
+
+for hostname in hostnames:
+    print()
+    print(green(f'=== {hostname} ==='))
+    #print()
+    result = results[hostname]
     monthly = (
             result
             .groupby(result["date"].dt.to_period("M"))["kWh"]
@@ -93,7 +119,14 @@ for hostname in ('bunker', 'shed', 'staircase', 'bathroom'):
 
     print(monthly.to_string(index=False))
 
+print()
+print(blue(f'==== Yearly ===='))
+
+for hostname in hostnames:
     print()
+    print(green(f'=== {hostname} ==='))
+    #print()
+    result = results[hostname]
     yearly = (
             result
             .groupby(result["date"].dt.to_period("Y"))["kWh"]
