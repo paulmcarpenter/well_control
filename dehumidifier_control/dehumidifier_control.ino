@@ -2144,6 +2144,7 @@ auto row = [&](int idx) {
   } else {
     client.println("<div class='card' style='margin-top:14px'>"
                   "<div class='k'>Bathroom mode</div>");
+    row(2); // humidityTargetFanOn
     row(15); // bathroomTimePeriodMins
     row(16); // bathroomDewPointDelta
     client.println("</div>");
@@ -2812,7 +2813,8 @@ static inline bool update_state_bathroom()
     last_update_state_bathroom = millis();
 
     bool fanShouldBeOn;
-    if (dew > average_dew_point + cfg.bathroomDewPointDelta) {
+    if (dew > average_dew_point + cfg.bathroomDewPointDelta &&
+        humidity >= cfg.humidityTargetFanOn) {
       fanShouldBeOn = true;
     } else {
        fanShouldBeOn = false;
