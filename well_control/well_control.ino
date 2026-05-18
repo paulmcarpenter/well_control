@@ -46,16 +46,9 @@ static float temp_ext = NAN;
 static float humidity_ext = NAN;
 static double average_dew_point = 0;
 static float lux = -1;
-static bool heater_on = false;
-static long heater_start = 0;
-static constexpr long HEATER_MAX_ON_MS = 6000;
-static constexpr long HEATER_COOLDOWN_MS = 60000;
+
 static long last_update_state_bathroom = 0;
 
-
-static bool heater_on_or_cooldown() {
-  return heater_start != 0;
-}
 
 long next_write_to_sd = 0;
 long next_update_state = 0;
@@ -753,43 +746,6 @@ static void printWifiStatus() {
 }
 #endif
 
-const uint8_t icon_heater_on_8x8[] PROGMEM = {
-
-  0b00100010, 
-  0b01000100,
-  0b01000100,
-  0b00100010,
-  0b00100010,
-  0b01000100,
-  0b00000000,
-  0b11111110
-};
-
-const uint8_t icon_heater_cooldown_8x8[] PROGMEM = {
-
-  0b00000000, 
-  0b01000100,
-  0b00000000,
-  0b00100010,
-  0b00000000,
-  0b01000100,
-  0b00000000,
-  0b11111110
-};
-
-const uint8_t icon_heater_off_8x8[] PROGMEM = {
-
-  0b00000000, 
-  0b00000000,
-  0b00000000,
-  0b00000000,
-  0b00000000,
-  0b00000000,
-  0b00000000,
-  0b00000000
-};
-
-
 
 const uint8_t icon_wifi_no_ip_16x8[] PROGMEM = {
 
@@ -1119,13 +1075,7 @@ static void write_to_sd()
     float hi = humidity;
     float to = temp_ext;
     float ho = humidity_ext;
-    if (heater_on_or_cooldown()) {
-      if (!cfg.bathroom) {
-        to = ho = NAN;
-      } else {
-        ti = hi = NAN;
-      }
-    }
+
 
     sprintf(buf, "%4d,%02d,%02d,%02d,%02d,%02d,%f,%f,%f,%f,%d,%d,%d",
           currentTime.getYear(),
@@ -1257,10 +1207,6 @@ static void update_icons(int include_menu)
     }
 #endif
 
-  u8g2.drawBitmap(20, 1, 1, 8,
-                  heater_on_or_cooldown() ? 
-                    (heater_on ? icon_heater_on_8x8 : icon_heater_cooldown_8x8)
-                    : icon_heater_off_8x8);
 
   if (cfg.bathroom && lightSwitchOn) {
     u8g2.drawBitmap(36, 1, 2, 8,
@@ -1581,13 +1527,11 @@ static void show_status_json(WiFiClient client)
       "\"out\":{\"t\":%s,\"h\":%s,\"dew\":%s},"
       "\"fan\":%s,\"dehum\":%s,\"forceFan\":%s,"
       "\"forceDehum\":%s,\"nanCount\":%d,\"dewDelta\":%s,"
-      "\"extHeaterOnOrCooldown\":%s,"
       "\"lux\":%.2f}\r\n",
       ts.c_str(),
       pa, pb, pc, pd, pe, pf,
       on_fan ? "true" : "false", on_dehumidifier ? "true" : "false", force_fan ? "true" : "false",
       force_dehumidifier ? "true" : "false", nanCount, pg,
-      heater_on_or_cooldown() ? "true" : "false",
       lux);
 
   if (n >= (int)sizeof(buf))
@@ -1823,47 +1767,6 @@ static void handle_upload(WiFiClient &client, const String &path) {
   client.print(",\"name\":\"");
   client.print(name);
   client.println("\"}");
-}
-
-static void handle_heater(WiFiClient &client, const String &body) {
-    Serial.print("handle_heater ");
-    Serial.println(body);
-    int eq = body.indexOf("on=");
-    if (eq < 0) { httpText(client, 400, "missing command"); return; }
-
-  String p = body.substring(eq + 3);
-  int amp = p.indexOf('&');
-  const char *response = 0;
-  if (amp >= 0) p = p.substring(0, amp);
-
-    if (p == "on" || p == "1") {
-      if (!heater_start) {
-        heater_on = true;
-        heater_start = millis();
-
-        if (!cfg.bathroom) {
-          sht31exterior.heater(true);
-        } else {
-          sht31interior.heater(true);
-        }
-        Serial.println("Turned heater on");
-        response = "Heater turned on";
-      } else {
-        response = "Heater during cooldown";
-      }
-    } else {
-      heater_on = false;
-
-      if (!cfg.bathroom) {
-        sht31exterior.heater(false);
-      } else {
-        sht31interior.heater(false);
-      }
-      Serial.println("Turned heater off");
-      response = "Heater turned off";
-    }
-
-  httpText(client, 200, response);
 }
 
 static bool deleteRecursive(const char* path) {
@@ -2521,7 +2424,6 @@ static bool handle_web_server()
   WiFiClient client = server.available();   // listen for incoming clients
   bool setConfig = false;
   bool doDelete = false;
-  bool doHeater = false;
 
   if (!client) {
     return false;         // Return if no client
@@ -2683,9 +2585,6 @@ static bool handle_web_server()
       } else if (path == "/save") {
         Watchdog.debug(118);
         setConfig = true;
-      } else if (path == "/heater") {
-        Watchdog.debug(119);
-        doHeater = true;
       }
 #ifdef ALLOW_DELETE_VIA_WEB
       else if (path.startsWith("/delete")) {
@@ -2700,7 +2599,7 @@ static bool handle_web_server()
   }
   Watchdog.debug(121);
 
-  if (setConfig || doDelete || doHeater) {
+  if (setConfig || doDelete) {
     // Serial.println("Read body");
     String body = "";
     unsigned long t0 = millis();
@@ -2737,9 +2636,6 @@ static bool handle_web_server()
       handle_delete(client, body);
     }
 #endif
-    else if (doHeater) {
-      handle_heater(client, body);
-    }
   }
   Watchdog.debug(126);
 
@@ -3120,23 +3016,6 @@ void loop() {
   }
 
   long millis_at_start = millis();
-
-  if (heater_on) {
-    // Turn off after max on time
-    if ((long)(millis() - heater_start) >= HEATER_MAX_ON_MS) {
-      // Turn off after maximum time
-      heater_on = false;
-      if (!cfg.bathroom) {
-        sht31exterior.heater(false);
-      } else {
-        sht31interior.heater(false);
-      }
-    }
-  }
-  if ((long)(millis() - heater_start) >= HEATER_COOLDOWN_MS) {
-    // Reset timer after cooldown
-    heater_start = 0;
-  }
 
   bool busyWeb = false;
 
