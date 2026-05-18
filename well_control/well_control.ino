@@ -7,7 +7,6 @@
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SHT31.h>     // temperature and humidity
-#include <Adafruit_MCP23X17.h>  // I2C buttons
 #include <U8g2lib.h>
 #include "RTC.h"
 #include <NTPClient.h>
@@ -61,7 +60,6 @@ static bool heater_on_or_cooldown() {
 long next_write_to_sd = 0;
 long next_update_state = 0;
 long bathroom_timer = 0;
-long next_turn_off_wifi = 0;
 long next_update_chart = 0;
 long next_update_rtc_time = 0;
 bool setRTC = false;
@@ -72,7 +70,6 @@ bool ntfyHumidityLatched = false;
 bool lightSwitchOn = false;
 
 bool display_on = true;
-long lastButtonPressedTime = 0; // Turn display on for short time after pressing a button
 
 WiFiUDP udp;
 MDNS mdns(udp);
@@ -83,14 +80,6 @@ MDNS mdns(udp);
 
 // I2C address (most common is 0x3C)
 #define OLED_ADDR 0x3C
-
-Adafruit_MCP23X17 mcp;
-#define BUTTON0_PIN_MCP 0   // GPA0
-#define BUTTON1_PIN_MCP 1   // GPA1
-#define BUTTON2_PIN_MCP 2   // GPA2
-#define BUTTON0_PIN 3
-#define BUTTON1_PIN 4
-#define BUTTON2_PIN 5
 
 // SPI for SD card
 #define SPI_CS_PIN 10
@@ -121,7 +110,6 @@ struct Config {
   int humidityTargetDehumidifierOff;
   int minTimeOn;    // Seconds
   int minTimeOff;   // Seconds
-  int wifiTurnOff;  // Minutes
   int loggingInterval; // Minutes
   int rtcScalePPM;
   int fanOnlyDewPointDeltaX10; 
@@ -132,7 +120,6 @@ struct Config {
   uint8_t hasDehumidifier;    // 0/1
   // Version 9 below
   int desiccantDehumidifier;
-  int buttonsOnMCP;           // 1 if the buttons are on an MCP
   // Version 10 below
   int ntfyHumidityThreshold;
   char ntfyServer[96];
@@ -168,7 +155,6 @@ ConfigLabel configLabels[NUM_CONFIG_LABELS] = {
   { "Humidity target to turn on dehumidifier", "humidityTargetDehumidifierOff", "humidity_target_dehumidifier_off", &cfg.humidityTargetDehumidifierOff, 0, 100, false },
   { "Min time on (seconds)", "minTimeOn", "min_time_on", &cfg.minTimeOn, 1, 10000, false },
   { "Min time off (seconds)", "minTimeOff", "min_time_off", &cfg.minTimeOff, 1, 10000, false },
-  { "Turn WiFi off after (minutes)", "wifiTurnOff", "wifi_turn_off", &cfg.wifiTurnOff, 0, 10000, false },
   { "Interval to log to SD (minutes)", "loggingInterval", "logging_interval", &cfg.loggingInterval, 1, 60, false },
   { "RTC scale adjustment (ppm)", "rtcScalePPM", "rtcscale_ppm", &cfg.rtcScalePPM, -1000000, 1000000, false },
   { "Run only the fan if difference in dew point greater than", "fanOnlyDewPointDeltaX10", "fan_only_dew_point_delta_x10", &cfg.fanOnlyDewPointDeltaX10, 0, 50, true },
@@ -223,7 +209,6 @@ static inline void setDefaultConfig() {
   cfg.humidityTargetDehumidifierOff = 60;
   cfg.minTimeOn = 60; // seconds
   cfg.minTimeOff = 60; // seconds
-  cfg.wifiTurnOff = 0; // minutes
   cfg.loggingInterval = 15; // minutes
   cfg.rtcScalePPM = -32417;
   cfg.fanOnlyDewPointDeltaX10 = 15;
@@ -234,7 +219,6 @@ static inline void setDefaultConfig() {
   cfg.hasDehumidifier = HAS_DEHUMIDIFIER;
   // Version 9
   cfg.desiccantDehumidifier = DESICCANT_DEHUMIDIFIER;
-  cfg.buttonsOnMCP = BUTTONS_ON_MCP;
   // Version 10
   cfg.ntfyHumidityThreshold = 80;
   strncpy(cfg.ntfyServer, "https://ntfy.sh", sizeof(cfg.ntfyServer)); cfg.ntfyServer[sizeof(cfg.ntfyServer)-1] = 0;
@@ -254,7 +238,6 @@ static inline void loadConfig() {
 
   if (cfg.magic == CFG_MAGIC && cfg.version == 8) {
     cfg.desiccantDehumidifier = 0;
-    cfg.buttonsOnMCP = 1;
     cfg.version = 9;
     saveConfig();
   }
@@ -318,8 +301,6 @@ static void printConfig() {
   Serial.println(cfg.hasDehumidifier);
   Serial.print("desiccantDehumidifier: ");
   Serial.println(cfg.desiccantDehumidifier);
-  Serial.print("buttonsOnMCP: ");
-  Serial.println(cfg.buttonsOnMCP);
   Serial.print("ntfyServer: ");
   Serial.println(cfg.ntfyServer);
   Serial.print("ntfyTopic: ");
@@ -680,8 +661,6 @@ void setup() {
   next_update_rtc_time = 0; // need to set it first
 
 
-  next_turn_off_wifi = millis() + 1000 * 60 * cfg.wifiTurnOff;
-
     // Set up relays
     pinMode(FAN_PIN, OUTPUT);
     pinMode(DEHUMIDIFIER_PIN, OUTPUT);
@@ -722,14 +701,10 @@ void setup() {
   }
 
     // Start watchdog
-    Watchdog.begin(cfg.buttonsOnMCP, 60000);
+    Watchdog.begin(false, 60000);
     int lastEEPROM;
     bool haveEEPROM = Watchdog.takeLastDebug(lastEEPROM);
-    bool haveDebugMCP = false;
-    if (cfg.buttonsOnMCP) {
-      haveDebugMCP = swrf || wdtrf;
-    }
-    if (haveEEPROM || haveDebugMCP) {
+    if (haveEEPROM) {
       File f = SD.open("BOOT.LOG", FILE_WRITE);
       Serial.print("Recovered watchdog debug checkpoint");
       f.print("Recovered watchdog debug checkpoint");
@@ -739,21 +714,12 @@ void setup() {
         Serial.print(lastEEPROM);
         f.print(lastEEPROM);
       }
-      if (haveDebugMCP) {
-        Serial.print(" from MCP: ");
-        f.print(" from MCP: ");
-        int lastNoInit = mcpReadDebugByte();
-        Serial.print(lastNoInit);
-        f.print(lastNoInit);
-      }
       Serial.println();
       f.println();
       f.close();  
     }
 
     #if 0
-
-    Watchdog.debug(mcpReadDebugByte() + 1);
     // Code to test watchdog timer
     for (int i=0; i<100; i++) {
       char buf[128];
@@ -763,22 +729,6 @@ void setup() {
     }
     #endif
 
-    if (cfg.buttonsOnMCP) {
-    // e.g. bunker shed
-    if (!mcp.begin_I2C(0x20)) {
-      error("MCP23017 not found");
-      while (1);
-    }
-    Serial.println("MCP23017 ready");
-    mcp.pinMode(BUTTON0_PIN_MCP, INPUT_PULLUP);
-    mcp.pinMode(BUTTON1_PIN_MCP, INPUT_PULLUP);
-    mcp.pinMode(BUTTON2_PIN_MCP, INPUT_PULLUP);
-  } else {
-    // e.g. shed
-    pinMode(BUTTON0_PIN, INPUT_PULLUP);
-    pinMode(BUTTON1_PIN, INPUT_PULLUP);
-    pinMode(BUTTON2_PIN, INPUT_PULLUP);   
-  }
 }
 
 #if 0
@@ -1558,7 +1508,6 @@ void show_config_json(WiFiClient &client) {
       ",\"humidityTargetDehumidifierOff\":%d"
       ",\"minTimeOn\":%d"
       ",\"minTimeOff\":%d"
-      ",\"wifiTurnOff\":%d"
       ",\"loggingInterval\":%d"
       ",\"rtcScalePPM\":%d"
       ",\"fanOnlyDewPointDelta\":%.1f"
@@ -1580,7 +1529,6 @@ void show_config_json(WiFiClient &client) {
       cfg.humidityTargetDehumidifierOff,
       cfg.minTimeOn,
       cfg.minTimeOff,
-      cfg.wifiTurnOff,
       cfg.loggingInterval,
       cfg.rtcScalePPM,
       cfg.fanOnlyDewPointDeltaX10 * 0.1,
@@ -2150,20 +2098,20 @@ auto row = [&](int idx) {
     row(3); // humidityTargetFanOff
     row(4); // humidityTargetDehumidifierOn
     row(5); // humidityTargetDehumidifierOff
-    row(13); // ntfyHumidityThreshold
+    row(12); // ntfyHumidityThreshold
     client.println("</div>");
 
     client.println("<div class='card' style='margin-top:14px'>"
                   "<div class='k'>Dew-point logic</div>");
-    row(11); // fanOnlyDewPointDeltaX10
-    row(12); // fanAssistDewPointDeltaX10
+    row(10); // fanOnlyDewPointDeltaX10
+    row(11); // fanAssistDewPointDeltaX10
     client.println("</div>");
   } else {
     client.println("<div class='card' style='margin-top:14px'>"
                   "<div class='k'>Bathroom mode</div>");
     row(2); // humidityTargetFanOn
-    row(15); // bathroomTimePeriodMins
-    row(16); // bathroomDewPointDelta
+    row(14); // bathroomTimePeriodMins
+    row(15); // bathroomDewPointDelta
     client.println("</div>");
   }
 
@@ -2171,20 +2119,19 @@ auto row = [&](int idx) {
                  "<div class='k'>Timing</div>");
   row(6); // minTimeOn
   row(7); // minTimeOff
-  row(9); // loggingInterval
-  row(14); // loggingDeltaHumidity
+  row(8); // loggingInterval
+  row(13); // loggingDeltaHumidity
   client.println("</div>");
 
   client.println("<div class='card' style='margin-top:14px'>"
                  "<div class='k'>WiFi</div>");
-  row(8); // wifiTurnOff
   row(0); // lightThresholdOn
   row(1); // lightThresholdOff
   client.println("</div>");
 
   client.println("<div class='card' style='margin-top:14px'>"
                  "<div class='k'>Timekeeping</div>");
-  row(10); // rtcScalePPM
+  row(9); // rtcScalePPM
   client.println("</div>");
   // --- Actions ---
   client.println("<div class='row' style='margin-top:14px'>"
@@ -2581,7 +2528,7 @@ static bool handle_web_server()
   }
 
   // if you get a client,
-  next_turn_off_wifi = millis() + 1000 * 60 * cfg.wifiTurnOff;
+
   Serial.println("new client");           // print a message out the serial port
 
   unsigned long start = millis();
@@ -2782,9 +2729,6 @@ static bool handle_web_server()
       uint32_t last_write_to_sd = millis() - oldLoggingInterval * 60 * 1000;
       next_write_to_sd = last_write_to_sd + cfg.loggingInterval * 60 * 1000;
 
-      // Enable turning off of WiFi if necessary.
-      next_turn_off_wifi = millis() + 1000 * 60 * cfg.wifiTurnOff;
-
       redirect_to_home(client);
     }
 #ifdef ALLOW_DELETE_VIA_WEB
@@ -2920,184 +2864,8 @@ int cc = 0;
 
 #define FORCE_SCREEN_TIME (1000 * 60) // One minute
 
-static int debouncedBtn = -1;               // candidate button being debounced (0/1/2)
-static uint32_t debounceStartMs = 0;        // when candidate became active
-static bool button_latched = false;                // true once we've emitted an event; wait for release
-static const uint32_t DEBOUNCE_MS = 50;    // debounce time (ms)
 
-static uint8_t stableReadMask()
-{
-  // 3 quick reads; take majority vote per bit (cheap + effective)
-  uint8_t a = mcp.readGPIOA();
-  delayMicroseconds(200);
-  uint8_t b = mcp.readGPIOA();
-  delayMicroseconds(200);
-  uint8_t c = mcp.readGPIOA();
-
-  // majority vote bitwise: (a&b) | (a&c) | (b&c)
-  return (a & b) | (a & c) | (b & c);
-}
-
-static int readButtonsDebounced()
-{
-  bool p0, p1, p2;
-  if (cfg.buttonsOnMCP) {
-    // On I2C bus, be somewhat robust to glitches
-    uint16_t gpio = stableReadMask();
-    p0 = !(gpio & (1 << BUTTON0_PIN_MCP));
-    p1 = !(gpio & (1 << BUTTON1_PIN_MCP));
-    p2 = !(gpio & (1 << BUTTON2_PIN_MCP));
-  } else {
-    p0 = !digitalRead(BUTTON0_PIN);
-    p1 = !digitalRead(BUTTON1_PIN);
-    p2 = !digitalRead(BUTTON2_PIN);
-  }
-
-  int sum = (int)p0 + (int)p1 + (int)p2;
-
-  // Must fully release before another event can fire
-  if (button_latched) {
-    if (sum == 0) {
-      button_latched = false;
-      debouncedBtn = -1;
-      debounceStartMs = 0;
-    }
-    return -1;
-  }
-
-  // Reject "none" and "multiple" — great for I2C-glitch immunity
-  if (sum != 1) {
-    debouncedBtn = -1;
-    debounceStartMs = 0;
-    return -1;
-  }
-
-  // Exactly one button is pressed -> identify it
-  int b = p0 ? 0 : (p1 ? 1 : 2);
-
-  // Start timer when first pressed
-  if (debouncedBtn == -1) {
-      debouncedBtn = b;
-      debounceStartMs = millis();
-  } else if (debouncedBtn != b) {
-    // Cancel debounce if candidate changes
-    debouncedBtn = -1;
-    debounceStartMs = 0;
-    return -1;
-  }
-
-  // Same candidate still pressed -> has it been stable long enough?
-  if ((int32_t)(millis() - debounceStartMs) >= (int32_t)DEBOUNCE_MS) {
-    button_latched = true;       // emit exactly once until release
-    return debouncedBtn;  // 0/1/2
-  }
-  return -1;
-}
-
-static inline bool handle_buttons(int &fired_num)
-{
-  fired_num = readButtonsDebounced();
-  bool down0 = cfg.hasFan && (fired_num == 0);
-  bool down1 = cfg.hasDehumidifier && (fired_num == 1);
-  bool down2 = (fired_num == 2);
-  bool change_screen_state = false;
-
-  if (!force_num) {
-    if (down0) {
-      force_num = 1;
-      force_screen_timer = millis() + FORCE_SCREEN_TIME;
-      if (force_duration_idx == NUM_FORCE_DURATIONS-1) {
-        // Was previously cancel
-        force_duration_idx = 1;
-      }
-      if (force_fan) {
-        // Already forced: start with 0 secs option to stop
-        force_duration_idx = 0;
-      }
-      change_screen_state = true;
-    } else if (down1) {
-      force_num = 2;
-      force_screen_timer = millis() + FORCE_SCREEN_TIME;
-      if (force_duration_idx == NUM_FORCE_DURATIONS-1 or force_duration_idx == 0) {
-        // Was previously cancel
-        force_duration_idx = 1;
-      }
-      if (force_dehumidifier) {
-        // Already forced: start with 0 secs option to stop
-        force_duration_idx = 0;
-      }
-      change_screen_state = true;
-    } else if (down2) {
-      change_screen_state = true;
-      screen_state = (1 + screen_state) % 2;
-    }
-  } else if (force_num == 1) {
-    // Force fan
-      if (down0) {
-          // Go to next duration
-          force_duration_idx = (1 + force_duration_idx) % NUM_FORCE_DURATIONS;
-          change_screen_state = true;
-      } else if (down1) {
-          force_num = 2;
-          force_screen_timer = millis() + FORCE_SCREEN_TIME;
-          change_screen_state = true;
-      } else if (down2) {
-          if (force_duration_idx < NUM_FORCE_DURATIONS-1) {
-              force_fan = true;
-              on_fan = true;
-              force_dehumidifier = false; 
-              on_dehumidifier = false;
-              unforce_time = millis() + force_durations[force_duration_idx];
-          }
-          force_num = 0;
-          change_screen_state = true;
-      }
-  } else {
-    // Force dehumidifier
-      if (down1) {
-          // Go to next duration
-          force_duration_idx = (1 + force_duration_idx) % NUM_FORCE_DURATIONS;
-
-          change_screen_state = true;
-      } else if (down0) {
-          force_num = 1;
-          force_screen_timer = millis() + FORCE_SCREEN_TIME;
-          change_screen_state = true;
-      } else if (down2) {
-          if (force_duration_idx < NUM_FORCE_DURATIONS-1) {
-              force_fan = false;
-              on_fan = false;
-              force_dehumidifier = true; 
-              on_dehumidifier = true;
-              unforce_time = millis() + force_durations[force_duration_idx];
-          }
-          force_num = 0;
-          change_screen_state = true;
-      }
-  }
-  if (force_num == 1 && !force_fan && force_duration_idx == 0) {
-      // Disable (0 secs): only if currently forced
-      force_duration_idx = 1;
-  }
-  if (force_num == 2 && !force_dehumidifier && force_duration_idx == 0) {
-      // Disable (0 secs): only if currently forced
-      force_duration_idx = 1;
-  }
-
-  // Return to normal screen after 1 minute
-  if (force_num != 0) {
-     int32_t delta = (int32_t)(millis() - force_screen_timer);
-     if (delta >= 0) {
-      force_num = 0;
-      force_screen_timer = 0;
-      change_screen_state = 1;
-    }
-  }
-
-  return change_screen_state;
-}
-
-static inline void wifi_connect_or_disconnect(int button_down)
+static inline void wifi_connect_or_disconnect()
 {
   // Try to connect to the WiFi if necessary
   if (wifi_enabled) {
@@ -3171,25 +2939,6 @@ static inline void wifi_connect_or_disconnect(int button_down)
     }
   }
 
-  if (button_down != -1) {
-      if (!wifi_enabled) {
-          Serial.println("Turn on the wifi");
-          wifi_enabled = true;
-      }
-      next_turn_off_wifi = millis() + 1000 * 60 * cfg.wifiTurnOff;
-  } else if (wifi_enabled && cfg.wifiTurnOff != 0) {
-    long delta = millis() - next_turn_off_wifi;
-    if (delta > 0) {
-      Serial.println("Turn off the wifi");
-      wifi_status = WL_IDLE_STATUS;
-      if (server_running) {
-        server.end();
-      }
-      WiFi.end();
-      wifi_enabled = false;
-      server_running = false;
-    }
-  }
 }
 
 struct ParsedNtfyServer {
@@ -3516,10 +3265,6 @@ void loop() {
     }
   }
 
-  int button_down;
-  bool button_pressed = handle_buttons(button_down);
-  change_screen_state |= button_pressed;
-
   // Control relay
   if (cfg.desiccantDehumidifier) {
     digitalWrite(POWER_PIN, (on_fan || on_dehumidifier) ? LOW : HIGH); // power to unit
@@ -3534,18 +3279,13 @@ void loop() {
 
       lux = lightMeter.readLightLevel();
       
-      if (display_on && lux < cfg.lightThresholdOff && !button_pressed) {
-        
-        long delta = millis() - lastButtonPressedTime;
-        if (lastButtonPressedTime == 0 || (delta > 10 * 1000)) {
-          lastButtonPressedTime = 0;
-          Serial.print(lux);
-          Serial.print(" lx < ");
-          Serial.print(cfg.lightThresholdOff);
-          Serial.println(" => turn display off");
-          display_on = false;
-          u8g2.setPowerSave(1);
-        }
+      if (display_on && lux < cfg.lightThresholdOff) {
+        Serial.print(lux);
+        Serial.print(" lx < ");
+        Serial.print(cfg.lightThresholdOff);
+        Serial.println(" => turn display off");
+        display_on = false;
+        u8g2.setPowerSave(1);
       } else if (!display_on && lux > cfg.lightThresholdOn) {
         Serial.print(lux);
         Serial.print(" lx > ");
@@ -3553,13 +3293,6 @@ void loop() {
         Serial.println(" => turn display on");
         display_on = true;     
         u8g2.setPowerSave(0); 
-      } else if (!display_on && button_pressed) {
-        Serial.println("Button pressed: turn on display");
-        display_on = true;     
-        u8g2.setPowerSave(0);
-      }
-      if (button_pressed) {
-        lastButtonPressedTime = millis();
       }
 
     if (display_on) {
@@ -3578,7 +3311,7 @@ void loop() {
   counter_disp --;
 
   Watchdog.debug(13);
-  wifi_connect_or_disconnect(button_down);
+  wifi_connect_or_disconnect();
   Watchdog.debug(14);
   if (setRTC && server_running) {
     delta = (signed long)(millis() - next_update_rtc_time);
