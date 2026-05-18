@@ -595,6 +595,23 @@ void setup() {
   Wire.setClock(50000);
   Wire.setWireTimeout(5000);   // in us: prevent lockups
 
+  Serial.println("Well control!");
+
+  pinMode(7,  OUTPUT);
+  while (1) {
+
+    Serial.println("Power off");
+    digitalWrite(7, HIGH);
+    delay(10000);
+
+    Serial.println("Power on");
+    digitalWrite(7, LOW);
+    delay(10000);
+  }
+
+
+
+
   Serial.print("Commit ID: 0x");
   Serial.println(GIT_COMMIT_ID, HEX);
 
