@@ -64,6 +64,9 @@ MDNS mdns(udp);
 // SPI for SD card
 #define SPI_CS_PIN 10
 
+// Pin to supply power to the sensor
+#define SENSOR_ENABLE_PIN 7
+
 #define WIFI
 
 WiFiUDP Udp; // A UDP instance to let us send and receive packets over UDP
@@ -462,15 +465,15 @@ void setup() {
 
   Serial.println("Well control!");
 
-  pinMode(7,  OUTPUT);
+  pinMode(SENSOR_ENABLE_PIN,  OUTPUT);
   while (1) {
 
     Serial.println("Power off");
-    digitalWrite(7, HIGH);
+    digitalWrite(SENSOR_ENABLE_PIN, HIGH); // sensor power off
     delay(10000);
 
     Serial.println("Power on");
-    digitalWrite(7, LOW);
+    digitalWrite(SENSOR_ENABLE_PIN, LOW); // sensor power on
     delay(10000);
   }
 
