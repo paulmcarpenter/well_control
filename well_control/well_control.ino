@@ -75,28 +75,17 @@ struct Config {
   uint16_t version;            // schema version
   int lightThresholdOn;     // e.g., 0..1023 or 0..16383 depending on your ADC mapping
   int lightThresholdOff;
-  int humidityTargetFanOn;
-  int humidityTargetFanOff;
-  int humidityTargetDehumidifierOn;
-  int humidityTargetDehumidifierOff;
-  int minTimeOn;    // Seconds
-  int minTimeOff;   // Seconds
+  
   int loggingInterval; // Minutes
+  int loggingIntervalWithPump; // Minutes
   int rtcScalePPM;
-  int fanOnlyDewPointDeltaX10; 
-  int fanAssistDewPointDeltaX10;
   char description[32];       // Description
   char hostname[32];          // mDNS hostname (no spaces)
-  uint8_t hasFan;             // 0/1
-  uint8_t hasDehumidifier;    // 0/1
-  // Version 9 below
-  int desiccantDehumidifier;
-  // Version 10 below
-  int ntfyHumidityThreshold;
+
+  int ntfyPumpOnTime;
   char ntfyServer[96];
   char ntfyTopic[64];
-  // Version 11 below
-  int loggingDeltaHumidity; // log whenever humidity changes by more than this
+  int setupModeTime; // minutes with fast depth display
 };
 
 typedef struct  {
@@ -111,28 +100,21 @@ typedef struct  {
 
 Config cfg;
 
-#define NUM_CONFIG_LABELS 17
+#define NUM_CONFIG_LABELS 7
 ConfigLabel configLabels[NUM_CONFIG_LABELS] = {
   { "Light threshold to turn on", "lightThresholdOn", "light_threshold_on", &cfg.lightThresholdOn, 0, 16383, false },
   { "Light threshold to turn off", "lightThresholdOff", "light_threshold_off", &cfg.lightThresholdOff, 0, 16383, false },
-  { "Humidity target with fan", "humidityTargetFanOn", "humidity_target_fan_on", &cfg.humidityTargetFanOn, 0, 100, false },
-  { "Humidity to turn on fan",  "humidityTargetFanOff", "humidity_target_fan_off", &cfg.humidityTargetFanOff, 0, 100, false },
-  { "Humidity target with dehumidifier", "humidityTargetDehumidifierOn", "humidity_target_dehumidifier_on", &cfg.humidityTargetDehumidifierOn, 0, 100, false },
-  { "Humidity target to turn on dehumidifier", "humidityTargetDehumidifierOff", "humidity_target_dehumidifier_off", &cfg.humidityTargetDehumidifierOff, 0, 100, false },
-  { "Min time on (seconds)", "minTimeOn", "min_time_on", &cfg.minTimeOn, 1, 10000, false },
-  { "Min time off (seconds)", "minTimeOff", "min_time_off", &cfg.minTimeOff, 1, 10000, false },
-  { "Interval to log to SD (minutes)", "loggingInterval", "logging_interval", &cfg.loggingInterval, 1, 60, false },
+  { "Interval to log to SD (minutes)", "loggingInterval", "logging_interval", &cfg.loggingInterval, 1, 60 * 24 * 10, false },
+  { "Interval to log to SD (minutes) when pump is on", "loggingIntervalWithPump", "logging_interval_with_pump", &cfg.loggingIntervalWithPump, 1, 60, false },
   { "RTC scale adjustment (ppm)", "rtcScalePPM", "rtcscale_ppm", &cfg.rtcScalePPM, -1000000, 1000000, false },
-  { "Run only the fan if difference in dew point greater than", "fanOnlyDewPointDeltaX10", "fan_only_dew_point_delta_x10", &cfg.fanOnlyDewPointDeltaX10, 0, 50, true },
-  { "Run fan assist if difference in dew point greater than", "fanAssistDewPointDeltaX10", "fan_assist_dew_point_delta_x10", &cfg.fanAssistDewPointDeltaX10, 0, 50, true },
-  { "Humidity to raise ntfy alert", "ntfyHumidityThreshold", "ntfy_humidity_threshold", &cfg.ntfyHumidityThreshold, 0, 100, false},
-  { "Log to SD if humidity changes by more than", "loggingDeltaHumidity", "logging_delta_humidity", &cfg.loggingDeltaHumidity, 5, 50, false}
+  { "Pump on time (minutes) to raise ntfy alert", "ntfyPumpOnTime", "ntfy_pump_on_time", &cfg.ntfyPumpOnTime, 0, 120, false},
+  { "Setup mode time (minutes)", "setupModeTime", "setup_mode_time", &cfg.setupModeTime, 0, 10, false}
 };
 
 uint32_t refRTC = 0;
 
-static constexpr uint32_t CFG_MAGIC = 0xC0FFEE42;
-static constexpr uint16_t CFG_VERSION = 12;
+static constexpr uint32_t CFG_MAGIC = 0xdab11e5;
+static constexpr uint16_t CFG_VERSION = 1;
 static constexpr int EEPROM_CONFIG_ADDR = 0;
 
 
@@ -167,58 +149,19 @@ static inline void setDefaultConfig() {
   cfg.version = CFG_VERSION;
   cfg.lightThresholdOn = 12;
   cfg.lightThresholdOff = 1;
-  cfg.humidityTargetFanOn = 45;
-  cfg.humidityTargetFanOff = 35;
-  cfg.humidityTargetDehumidifierOn = 70;
-  cfg.humidityTargetDehumidifierOff = 60;
-  cfg.minTimeOn = 60; // seconds
-  cfg.minTimeOff = 60; // seconds
-  cfg.loggingInterval = 15; // minutes
+  cfg.loggingInterval = 24 * 60; // minutes: once per day
+  cfg.loggingIntervalWithPump = 5; // minutes
   cfg.rtcScalePPM = -32417;
-  cfg.fanOnlyDewPointDeltaX10 = 15;
-  cfg.fanAssistDewPointDeltaX10 = 5;
   strncpy(cfg.description, "Arduino", sizeof(cfg.description)); cfg.description[sizeof(cfg.description)-1] = 0;
   strncpy(cfg.hostname, "Arduino", sizeof(cfg.hostname)); cfg.hostname[sizeof(cfg.hostname)-1] = 0;
-  cfg.hasFan = HAS_FAN;
-  cfg.hasDehumidifier = HAS_DEHUMIDIFIER;
-  // Version 9
-  cfg.desiccantDehumidifier = DESICCANT_DEHUMIDIFIER;
-  // Version 10
-  cfg.ntfyHumidityThreshold = 80;
+  cfg.ntfyPumpOnTime = 60; // minutes
   strncpy(cfg.ntfyServer, "https://ntfy.sh", sizeof(cfg.ntfyServer)); cfg.ntfyServer[sizeof(cfg.ntfyServer)-1] = 0;
   strncpy(cfg.ntfyTopic, DEFAULT_NTFY_TOPIC, sizeof(cfg.ntfyTopic)); cfg.ntfyTopic[sizeof(cfg.ntfyTopic)-1] = 0;
-  // Version 11
-  cfg.loggingDeltaHumidity = 10;
 }
 
 
 static inline void loadConfig() {
   EEPROM.get(EEPROM_CONFIG_ADDR, cfg);
-
-  if (cfg.magic == CFG_MAGIC && cfg.version == 8) {
-    cfg.desiccantDehumidifier = 0;
-    cfg.version = 9;
-    saveConfig();
-  }
-
-  if (cfg.magic == CFG_MAGIC && cfg.version == 9) {
-    cfg.ntfyHumidityThreshold = 80;
-    strncpy(cfg.ntfyServer, "https://ntfy.sh", sizeof(cfg.ntfyServer)); cfg.ntfyServer[sizeof(cfg.ntfyServer)-1] = 0;
-    strncpy(cfg.ntfyTopic, DEFAULT_NTFY_TOPIC, sizeof(cfg.ntfyTopic)); cfg.ntfyTopic[sizeof(cfg.ntfyTopic)-1] = 0;
-    cfg.version = 10;
-    saveConfig();
-  }
-
-  if (cfg.magic == CFG_MAGIC && cfg.version == 10) {
-    cfg.loggingDeltaHumidity = 10;
-    cfg.version = 11;
-    saveConfig();
-  }
-
-  if (cfg.magic == CFG_MAGIC && cfg.version == 11) {
-
-    saveConfig();
-  }
 
   if (cfg.magic != CFG_MAGIC || cfg.version != CFG_VERSION) {
     setDefaultConfig();
@@ -252,18 +195,6 @@ static void printConfig() {
   Serial.println(cfg.description);
   Serial.print("hostname: ");
   Serial.println(cfg.hostname);
-  Serial.print("hasFan: ");
-  Serial.println(cfg.hasFan);
-  Serial.print("hasDehumidifier: ");
-  Serial.println(cfg.hasDehumidifier);
-  Serial.print("desiccantDehumidifier: ");
-  Serial.println(cfg.desiccantDehumidifier);
-  Serial.print("ntfyServer: ");
-  Serial.println(cfg.ntfyServer);
-  Serial.print("ntfyTopic: ");
-  Serial.println(cfg.ntfyTopic);
-  Serial.print("loggingDeltaHumidity: ");
-  Serial.println(cfg.loggingDeltaHumidity);
 }
 
 
@@ -1032,12 +963,14 @@ static void update_icons(int include_menu)
 #endif
 
 
+#if 0
     if (cfg.hasFan) {
       u8g2.drawBitmap(110, 2, 2, 16, on_fan ? icon_fan_on_16x16 : icon_fan_off_16x16);
     }
     if (cfg.hasDehumidifier) {
       u8g2.drawBitmap(110, 25, 2, 16, on_dehumidifier ? icon_dehumidifier_on_16x16 : icon_dehumidifier_off_16x16);
     }
+#endif
     if (include_menu) {
       u8g2.drawBitmap(110, 48, 2, 16, icon_menu_16x16);
     }
@@ -1163,41 +1096,22 @@ void show_config_json(WiFiClient &client) {
       "\r\n"
       "{\"description\":\"%s\""
       ",\"hostname\":\"%s\""
-      ",\"hasFan\":%s"
-      ",\"hasDehumidifier\":%s"
       ",\"lightThresholdOn\":%d"
       ",\"lightThresholdOff\":%d"
-      ",\"humidityTargetFanOn\":%d"
-      ",\"humidityTargetFanOff\":%d"
-      ",\"humidityTargetDehumidifierOn\":%d"
-      ",\"humidityTargetDehumidifierOff\":%d"
-      ",\"minTimeOn\":%d"
-      ",\"minTimeOff\":%d"
       ",\"loggingInterval\":%d"
+      ",\"loggingIntervalWithPump\":%d"
       ",\"rtcScalePPM\":%d"
-      ",\"fanOnlyDewPointDelta\":%.1f"
-      ",\"fanAssistDewPointDelta\":%.1f\r\n"
-      ",\"ntfyServer\":\"%s\""
-      ",\"ntfyTopic\":\"%s\""
-      ",\"gitCommitId\":\"%08x\"\r\n"
-      ",\"gitDirty\":%s"
-      ",\"wdtMaxDelta\":%d}\r\n",
+      ",\"ntfyPumpOnTime\":%d"
+      ",\"setupModeTime\":%d}\r\n",
       description_escaped,
       hostname_escaped,
-      cfg.hasFan ? "true" : "false",
-      cfg.hasDehumidifier ? "true" : "false",
       cfg.lightThresholdOn,
       cfg.lightThresholdOff,
-      cfg.humidityTargetFanOn,
-      cfg.humidityTargetFanOff,
-      cfg.humidityTargetDehumidifierOn,
-      cfg.humidityTargetDehumidifierOff,
-      cfg.minTimeOn,
-      cfg.minTimeOff,
       cfg.loggingInterval,
+      cfg.loggingIntervalWithPump,
       cfg.rtcScalePPM,
-      cfg.fanOnlyDewPointDeltaX10 * 0.1,
-      cfg.fanAssistDewPointDeltaX10 * 0.1,
+      cfg.ntfyPumpOnTime,
+      cfg.setupModeTime,
       ntfy_server_escaped,
       cfg.ntfyTopic,
       (int)GIT_COMMIT_ID,
@@ -1614,18 +1528,6 @@ static void show_config(WiFiClient client)
           "</div>"
         "</div>"
         "<div class='row' style='margin-top:10px;align-items:center'>"
-          "<div class='sub' style='flex:1'>Fan connected</div>"
-          "<div><input type='checkbox' name='hasFan' %s></div>"
-        "</div>"
-        "<div class='row' style='margin-top:10px;align-items:center'>"
-          "<div class='sub' style='flex:1'>Dehumidifier connected</div>"
-          "<div><input type='checkbox' name='hasDehumidifier' %s></div>"
-        "</div>"
-        "<div class='row' style='margin-top:10px;align-items:center'>"
-          "<div class='sub' style='flex:1'>Desiccant dehumidifier</div>"
-          "<div><input type='checkbox' name='desiccantDehumidifier' %s></div>"
-        "</div>"
-        "<div class='row' style='margin-top:10px;align-items:center'>"
           "<div class='sub' style='flex:1'>ntfy server</div>"
           "<div><input type='text' name='ntfyServer' maxlength='95' value='%s' placeholder='https://ntfy.sh/'></div>"
         "</div>"
@@ -1640,9 +1542,6 @@ static void show_config(WiFiClient client)
       "</div>",
       cfg.description,
       cfg.hostname,
-      cfg.hasFan ? "checked" : "",
-      cfg.hasDehumidifier ? "checked" : "",
-      cfg.desiccantDehumidifier ? "checked" : "",
       cfg.ntfyServer,
       cfg.ntfyTopic,
       (int)GIT_COMMIT_ID,
@@ -1693,29 +1592,13 @@ auto row = [&](int idx) {
       client.write((const uint8_t*)b, (size_t)n);
   };
 
-    // --- Sections (by current configLabels order) ---
-    client.println("<div class='card' style='margin-top:14px'>"
-                  "<div class='k'>Humidity targets</div>");
-    row(2); // humidityTargetFanOn
-    row(3); // humidityTargetFanOff
-    row(4); // humidityTargetDehumidifierOn
-    row(5); // humidityTargetDehumidifierOff
-    row(12); // ntfyHumidityThreshold
-    client.println("</div>");
-
-    client.println("<div class='card' style='margin-top:14px'>"
-                  "<div class='k'>Dew-point logic</div>");
-    row(10); // fanOnlyDewPointDeltaX10
-    row(11); // fanAssistDewPointDeltaX10
-    client.println("</div>");
-
 
   client.println("<div class='card' style='margin-top:14px'>"
                  "<div class='k'>Timing</div>");
-  row(6); // minTimeOn
-  row(7); // minTimeOff
-  row(8); // loggingInterval
-  row(13); // loggingDeltaHumidity
+
+  row(2); // loggingInterval
+  row(3); // loggingIntervalWithPump
+  row(6); // setupModeTime
   client.println("</div>");
 
   client.println("<div class='card' style='margin-top:14px'>"
@@ -1724,9 +1607,25 @@ auto row = [&](int idx) {
   row(1); // lightThresholdOff
   client.println("</div>");
 
+ConfigLabel configLabels[NUM_CONFIG_LABELS] = {
+  { "Light threshold to turn on", "lightThresholdOn", "light_threshold_on", &cfg.lightThresholdOn, 0, 16383, false },
+  { "Light threshold to turn off", "lightThresholdOff", "light_threshold_off", &cfg.lightThresholdOff, 0, 16383, false },
+  { "Interval to log to SD (minutes)", "loggingInterval", "logging_interval", &cfg.loggingInterval, 1, 60 * 24 * 10, false },
+  { "Interval to log to SD (minutes) when pump is on", "loggingIntervalWithPump", "logging_interval_with_pump", &cfg.loggingIntervalWithPump, 1, 60, false },
+  { "RTC scale adjustment (ppm)", "rtcScalePPM", "rtcscale_ppm", &cfg.rtcScalePPM, -1000000, 1000000, false },
+  { "Pump on time (minutes) to raise ntfy alert", "ntfyPumpOnTime", "ntfy_pump_on_time", &cfg.ntfyPumpOnTime, 0, 120, false},
+  { "Setup mode time (minutes)", "setupModeTime", "setup_mode_time", &cfg.setupModeTime, 0, 10, false}
+};
+
+
   client.println("<div class='card' style='margin-top:14px'>"
                  "<div class='k'>Timekeeping</div>");
-  row(9); // rtcScalePPM
+  row(4); // rtcScalePPM
+  client.println("</div>");
+
+  client.println("<div class='card' style='margin-top:14px'>"
+                 "<div class='k'>Alerts</div>");
+  row(5); // ntfyPumpOnTime
   client.println("</div>");
   // --- Actions ---
   client.println("<div class='row' style='margin-top:14px'>"
@@ -1860,11 +1759,6 @@ static void parseConfig(String line)
 {
     const char *p = line.c_str();
 
-    // Checkboxes are omitted when unchecked, so we default to 0 and set to 1 if present.
-    uint8_t newHasFan = 0;
-    uint8_t newHasDehumidifier = 0;
-    uint8_t newDesiccantDehumidifier = 0;
-
     while (*p != 0) {
         String label = "";
         String valstr = "";
@@ -1911,18 +1805,6 @@ static void parseConfig(String line)
             sanitizeHostnameInPlace(cfg.hostname, sizeof(cfg.hostname));
             continue;
           }
-          else if (label == "hasFan") {
-            newHasFan = 1;
-            continue;
-          }
-          else if (label == "hasDehumidifier") {
-            newHasDehumidifier = 1;
-            continue;
-          }
-          else if (label == "desiccantDehumidifier") {
-            newDesiccantDehumidifier = 1;
-            continue;
-          }
 
           // --- Existing numeric fields ---
           int i;
@@ -1940,18 +1822,6 @@ static void parseConfig(String line)
         } else {
           p = q; // Shouldn't happen
         }
-    }
-
-    // Apply checkbox values (unchecked boxes are absent, so remain 0)
-    cfg.hasFan = newHasFan;
-    cfg.hasDehumidifier = newHasDehumidifier;
-    cfg.desiccantDehumidifier = newDesiccantDehumidifier;
-
-    if (!cfg.hasFan) {
-      on_fan = false;
-    }
-    if (!cfg.hasFan) {
-      on_dehumidifier = false;
     }
 
     saveConfig();
