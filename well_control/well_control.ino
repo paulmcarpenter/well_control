@@ -6,7 +6,6 @@
 #include "initial_config.h"
 #include <Wire.h>
 #include <Adafruit_GFX.h>
-#include <Adafruit_SHT31.h>     // temperature and humidity
 #include <U8g2lib.h>
 #include "RTC.h"
 #include <NTPClient.h>
@@ -35,18 +34,12 @@ bool wifi_enabled = true;
 int wifi_status = WL_IDLE_STATUS;
 WiFiServer server(80);
 
-Adafruit_SHT31 sht31interior = Adafruit_SHT31();
-Adafruit_SHT31 sht31exterior = Adafruit_SHT31();
-
-// Temperature and humidity measurements
-static bool measurements_valid = false;
-static float temp = NAN;
-static float humidity = NAN;
-static float temp_ext = NAN;
-static float humidity_ext = NAN;
-static double average_dew_point = 0;
 static float lux = -1;
 
+// Well state
+bool pump_on = false;
+bool last_pump_on = false;
+float water_depth = 0.0;
 
 long next_write_to_sd = 0;
 long next_update_state = 0;
@@ -56,8 +49,6 @@ bool setRTC = false;
 
 int ntfyLastSentYday = -1;
 bool ntfyHumidityLatched = false;
-
-bool lightSwitchOn = false;
 
 bool display_on = true;
 
@@ -73,13 +64,6 @@ MDNS mdns(udp);
 
 // SPI for SD card
 #define SPI_CS_PIN 10
-
-// Separate fan and dehumidifier
-#define FAN_PIN 7
-#define DEHUMIDIFIER_PIN 6
-// Desiccant dehumidifier with external humidistat
-#define POWER_PIN 7      // supply power: on its own gives a fan with no dehumidifier action
-#define HUMIDISTAT_PIN 6 // external humidistat: turn on dehumidifier (+ fan)
 
 #define WIFI
 
@@ -586,19 +570,6 @@ void setup() {
   show_canvas(123, 1);
   #endif // USE_MATRIX
 
-  // Set up interior SHT31-D for humidity and temperature
-  if (!sht31interior.begin(0x44)) {
-    error("Couldn't find interior SHT31 at 0x44");
-  }
-
-  Serial.println("Interior SHT31 found!");
-
-  // Set up exterior SHT31-D for humidity and temperature
-  if (!sht31exterior.begin(0x45)) {
-    error("Couldn't find exterior SHT31 at 0x45");
-  }
-  Serial.println("Exterior SHT31 found!");
-
 
   // Initialize SD card
   message("Initialize SD card...");
@@ -623,12 +594,6 @@ void setup() {
   next_update_chart = millis();
   next_update_rtc_time = 0; // need to set it first
 
-
-    // Set up relays
-    pinMode(FAN_PIN, OUTPUT);
-    pinMode(DEHUMIDIFIER_PIN, OUTPUT);
-    digitalWrite(FAN_PIN, HIGH); // off
-    digitalWrite(DEHUMIDIFIER_PIN, HIGH); // off
 
     lightMeter.begin();
     lux = lightMeter.readLightLevel();
@@ -888,21 +853,19 @@ float last_humidity = NAN;
 #define CHART_X_MIN 19
 #define CHART_LEN 80
 
-float temp_chart[CHART_LEN];
-float humidity_chart[CHART_LEN];
+float depth_chart[CHART_LEN];
 
 static inline void init_chart()
 {
   for(int i=0; i<CHART_LEN; i++) {
-    temp_chart[i] = humidity_chart[i] = NAN;
+    depth_chart[i] = NAN;
   }
 }
 
 int chart_pos = 0;
-static inline void update_chart(float temp, float humidity)
+static inline void update_chart(float depth)
 {
-  temp_chart[chart_pos] = temp;
-  humidity_chart[chart_pos] = humidity;
+  depth_chart[chart_pos] = depth;
   chart_pos = (1 + chart_pos) % CHART_LEN;
 }
 
@@ -956,27 +919,15 @@ static void draw_data(int y_min, int y_max, const float *data, int x_skip, int *
 
 static void draw_chart(int y_min, int y_max)
 {
-  // Temperature chart
-  int y_mid = (y_min + y_max) / 2;
-  int min_temp, max_temp;
-  draw_data(y_min, y_mid-1, temp_chart, 1, &min_temp, &max_temp);
+  int min_depth, max_depth;
+  draw_data(y_min, y_max-1, depth_chart, 1, &min_depth, &max_depth);
  
   char buf[10];
   u8g2.setFont(u8g2_font_4x6_tf);
-  sprintf(buf, "%dC", max_temp);
+  sprintf(buf, "%dm", max_depth);
   u8g2.drawStr(CHART_X_MIN - 16,y_min+7-1, buf);
-  sprintf(buf, "%dC", min_temp);
-  u8g2.drawStr(CHART_X_MIN - 16,y_mid, buf);
-
-  // Humidity chart
-  int min_humidity, max_humidity;
-  draw_data(y_mid+1, y_max, humidity_chart, 1, &min_humidity, &max_humidity);
- 
-  u8g2.setFont(u8g2_font_4x6_tf);
-  sprintf(buf, "%d%%", max_humidity);
-  u8g2.drawStr(CHART_X_MIN - 16, y_mid+7, buf);
-  sprintf(buf, "%d%%", min_humidity);
-  u8g2.drawStr(CHART_X_MIN - 16, y_max+1, buf);
+  sprintf(buf, "%dm", min_depth);
+  u8g2.drawStr(CHART_X_MIN - 16,y_max, buf);
 }
 
 
@@ -1038,28 +989,20 @@ static void write_to_sd()
           currentTime.getDayOfMonth()
           );
 
-    float ti = temp;
-    float hi = humidity;
-    float to = temp_ext;
-    float ho = humidity_ext;
-
-
-    sprintf(buf, "%4d,%02d,%02d,%02d,%02d,%02d,%f,%f,%f,%f,%d,%d,%d",
+    sprintf(buf, "%4d,%02d,%02d,%02d,%02d,%02d,%f,%d",
           currentTime.getYear(),
           Month2int(currentTime.getMonth()),
           currentTime.getDayOfMonth(),
           currentTime.getHour(),
           currentTime.getMinutes(),
           currentTime.getSeconds(),
-          ti, hi, to, ho,
-          on_fan, on_dehumidifier,
-          nanCount);
+          water_depth, pump_on);
     nanCount = 0;
 
     bool existed = SD.exists(filename);
     File f = SD.open(filename, FILE_WRITE);
     if (!existed) {
-      f.println("year,month,day,hour,min,sec,temp_int,humidity_int,temp_ext,humidity_ext,on_fan,on_dehumidifier,nanCount");
+      f.println("year,month,day,hour,min,sec,depth,pump_on");
     }
 
     f.println(buf);
@@ -1116,29 +1059,14 @@ static void update_main_screen()
     u8g2.clearBuffer();
     u8g2.setFont(u8g2_font_helvB14_tf);
     char buf[20];
-    int t = (int)(temp*10);
-    sprintf(buf, "%d.%dC %d%%", t/10, t%10, (int)humidity);
+    sprintf(buf, "%.3f m", water_depth);
     u8g2.drawStr(12,23,buf);
-
-    // Normal mode
-    t = (int)(temp_ext*10);
-    u8g2.setFont(u8g2_font_5x7_tf);
-    sprintf(buf, "Out: %d.%dC %d%%", t/10, t%10, (int)humidity_ext);
-
-    u8g2.drawStr(12,63,buf);
 
     draw_chart(27, 53);
     // u8g2.drawFrame(0,16,128,48);
     update_icons(1 /* include_menu*/);
     u8g2.sendBuffer();
 }
-
-static float calc_dew_point(float temp, float humidity)
-{
-    float u = log(humidity/100) + 17.625 * temp / (243.04 + temp);
-    return (243.04 * u) / (17.624 - u);
-}
-
 
 
 static void html_directory(WiFiClient client, File root, const char *dirname)
@@ -1289,24 +1217,10 @@ static void show_status_json(WiFiClient client)
 {
   char buf[512];
 
-  // Compute dew points once here
-  float dew_in  = calc_dew_point(temp, humidity);
-  float dew_out = calc_dew_point(temp_ext, humidity_ext);
-  float dew_delta = dew_in - dew_out;
 
   RTCTime currentTime = getCorrectedRTCTime();
   String ts = String(currentTime);
 
-  char a[16], b[16], c[16], d[16], e[16], f[16], g[16];
-  const char *pa, *pb, *pc, *pd, *pe, *pf, *pg;
-
-  if (isfinite(temp)) { snprintf(a, 16, "%.1f", temp); pa = a; } else { pa = "null"; }
-  if (isfinite(humidity)) { snprintf(b, 16, "%.0f", humidity); pb = b; } else { pb = "null"; }
-  if (isfinite(dew_in)) { snprintf(c, 16, "%.1f", dew_in); pc = c; } else { pc = "null"; }
-  if (isfinite(temp_ext)) { snprintf(d, 16, "%.1f", temp_ext); pd = d; } else { pd = "null"; }
-  if (isfinite(humidity_ext)) { snprintf(e, 16, "%.0f", humidity_ext); pe = e; } else { pe = "null"; }
-  if (isfinite(dew_out)) { snprintf(f, 16, "%.1f", dew_out); pf = f; } else { pf = "null"; }
-  if (isfinite(dew_delta)) { snprintf(g, 16, "%.1f", dew_delta); pg = g; } else { pg = "null"; }
 
   int n = snprintf(buf, sizeof(buf),
       "HTTP/1.1 200 OK\r\n"
@@ -1315,13 +1229,10 @@ static void show_status_json(WiFiClient client)
       "Connection: close\r\n"
       "\r\n"
       "{\"time\":\"%s\","
-      "\"in\":{\"t\":%s,\"h\":%s,\"dew\":%s},"
-      "\"out\":{\"t\":%s,\"h\":%s,\"dew\":%s},"
-      "\"fan\":%s,\"dehum\":%s,"
+      "\"depth\":%.3f,"
       "\"lux\":%.2f}\r\n",
       ts.c_str(),
-      pa, pb, pc, pd, pe, pf,
-      on_fan ? "true" : "false", on_dehumidifier ? "true" : "false",
+      water_depth,
       lux);
 
   if (n >= (int)sizeof(buf))
@@ -2426,55 +2337,6 @@ static bool handle_web_server()
   return true;
 }
 
-// 
-
-static inline bool update_state()
-{ 
-      float interior_dew = calc_dew_point(temp, humidity);
-      float exterior_dew = calc_dew_point(temp_ext, humidity_ext);
-
-      // By default, check again in one second (may get overridden later)
-      next_update_state = millis() + 1000;
-
-      int humidityTargetDehumidifier = on_dehumidifier ? cfg.humidityTargetDehumidifierOff : cfg.humidityTargetDehumidifierOn;
-      int humidityTargetFan = on_fan ? cfg.humidityTargetFanOff : cfg.humidityTargetFanOn;
-      float dew_point_delta = interior_dew - exterior_dew;
-
-      bool dehumidifierShouldBeOn = false;
-      bool fanShouldBeOn = false;
-
-      if (cfg.hasDehumidifier) {
-        dehumidifierShouldBeOn =
-            humidity > humidityTargetDehumidifier
-            && (!cfg.hasFan || dew_point_delta < cfg.fanOnlyDewPointDeltaX10 * 0.1);
-      }
-
-      if (cfg.hasFan) {
-        // Fan on if:
-        //     (1) Humidity higher than the target for the fan
-        // and (2) Either (a) Dehumidifier is off and outside humidity < inside humidity (fan only)
-        //             or (b) (Dehumidifier is on) and outside humidity << inside humidity (fan assist)
-        fanShouldBeOn =
-            humidity > humidityTargetFan
-            && ( (!dehumidifierShouldBeOn && dew_point_delta > 0)
-                  || (!cfg.desiccantDehumidifier && dew_point_delta > cfg.fanAssistDewPointDeltaX10 * 0.1));
-      }
-
-      if (on_dehumidifier != dehumidifierShouldBeOn ||
-          on_fan != fanShouldBeOn) {
-
-          if (fanShouldBeOn > on_fan || dehumidifierShouldBeOn > on_dehumidifier) {
-            next_update_state = millis() + 1000 * cfg.minTimeOn;
-          } else {
-            next_update_state = millis() + 1000 * cfg.minTimeOff;
-          }
-
-          on_dehumidifier = dehumidifierShouldBeOn;
-          on_fan = fanShouldBeOn;
-          return true; /* update the screen */
-      }
-      return false; /* didn't update the screen */
-}
 
 int counter_disp = 0;
 int counter_wifi = 0;
@@ -2606,16 +2468,11 @@ static bool parseNtfyServer(const char *server, struct ParsedNtfyServer &parsed)
   return true;
 }
 
-static bool ntfyPublishWithClient(Client &client, const ParsedNtfyServer &server, float currentHumidity) {
+static bool ntfyPublishWithClient(Client &client, const ParsedNtfyServer &server) {
   RTCTime now = getCorrectedRTCTime();
-  float dew = calc_dew_point(temp, humidity);
   char body[256];
   snprintf(body, sizeof(body),
-           "%s humidity %.1f%% exceeded threshold %d%% at %04d-%02d-%02d %02d:%02d:%02d. Dew point %.1fC.",
-           cfg.description[0] ? cfg.description : cfg.hostname,
-           currentHumidity, cfg.ntfyHumidityThreshold,
-           now.getYear(), Month2int(now.getMonth()), now.getDayOfMonth(),
-           now.getHour(), now.getMinutes(), now.getSeconds(), dew);
+           "Warning TBD.");
 
   const int contentLength = strlen(body);
   client.print("POST ");
@@ -2669,7 +2526,7 @@ static void resetNtfyDailyLimit() {
   ntfyHumidityLatched = false;
 }
 
-static bool ntfyPublishAlert(float currentHumidity) {
+static bool ntfyPublishAlert() {
   if (cfg.ntfyTopic[0] == 0) return false;
 
   ParsedNtfyServer server;
@@ -2685,7 +2542,7 @@ static bool ntfyPublishAlert(float currentHumidity) {
       Serial.println("ntfy: TLS connect failed");
       return false;
     }
-    return ntfyPublishWithClient(ssl, server, currentHumidity);
+    return ntfyPublishWithClient(ssl, server);
   }
 
   WiFiClient plain;
@@ -2694,23 +2551,13 @@ static bool ntfyPublishAlert(float currentHumidity) {
     Serial.println("ntfy: connect failed");
     return false;
   }
-  return ntfyPublishWithClient(plain, server, currentHumidity);
+  return ntfyPublishWithClient(plain, server);
 }
 
 static void maybeSendNtfyHumidityAlert() {
-  if (!isfinite(humidity)) return;
-
-  if (humidity < cfg.humidityTargetDehumidifierOff) {
-    ntfyHumidityLatched = false;
-  }
-
-  if (cfg.ntfyHumidityThreshold <= 0) return;
-  if (cfg.ntfyTopic[0] == 0) return;
-  if (humidity <= cfg.ntfyHumidityThreshold) return;
-  if (ntfyHumidityLatched) return;
-  if (!ntfyCanSendToday()) return;
-
-  if (ntfyPublishAlert(humidity)) {
+  if (true)
+    return; // For now, no reason to send a ntfy alert
+  if (ntfyPublishAlert()) {
     ntfyHumidityLatched = true;
     ntfyLastSentYday = dayOfYearId(getCorrectedRTCTime());
   }
@@ -2758,69 +2605,16 @@ void loop() {
     next_update_chart = millis() + interval;
   } 
 
-  if (do_update_chart || counter_disp == 0 || do_update_state) {
-    // Get humidity and temperature
-    sht31interior.readBoth(&temp, &humidity);  // °C, %RH
-    sht31exterior.readBoth(&temp_ext, &humidity_ext);  // °C, %RH
-
-    if (isnan(temp) || isnan(humidity) || isnan(temp_ext) || isnan(humidity_ext)) {
-
-      nanCount ++;
-      if (timeOfFirstNaN == 0)
-        timeOfFirstNaN = millis();
-
-      if ((millis() - timeOfFirstNaN) > 1000 * 60 * 10) {
-        // Ten minutes of NaN => reboot board
-
-        write_boot_log("AUTO-SHUTDOWN");
-        message("Auto-shutdown after SHT-31 unresponsive for 10 mins");
-        while(true) {}; // Watchdog will reboot
-      }
-
-      // Reset I2C to try to recover
-      bool ok = i2cBusRecover();
-      if (!ok) {
-        Serial.println("I2C recovery failed (SDA/SCL stuck).");
-      }
-
-      measurements_valid = false;
-    } else {
-      // Normal: we have measurements
-      measurements_valid = true;
-      timeOfFirstNaN = 0;
-      maybeSendNtfyHumidityAlert();
-    }
-
-  }
-
-  // Update the state
-  if (do_update_state) {
-    if (measurements_valid) {
-      change_screen_state |= update_state();
-    } else if ((millis() - timeOfFirstNaN) > 1000 * 60) {
-      // One minute of consecutive NaNs => turn off both fan and dehumidifier
-      on_fan = false;
-      on_dehumidifier = false;
-      next_update_state = millis() + 1000 * 60;
-      change_screen_state = true;
-    }
-  }
-
-  // Write to SD and update chart: delay up to 1 second of consecutive NaNs
-  if (measurements_valid || (millis() - timeOfFirstNaN) > 1000 * 1 ) {
 
     // Write to SD
     if (setRTC) {
       // Need time set up via NTP
       long delta = millis() - next_write_to_sd;
       if (delta >= 0
-          || on_fan != last_on_fan
-          || on_dehumidifier != last_on_dehumidifier
-          || (measurements_valid && !isnan(last_humidity) && (fabs(humidity - last_humidity) > cfg.loggingDeltaHumidity))) {
+          || pump_on != last_pump_on
+          || on_dehumidifier != last_on_dehumidifier) {
 
-        last_on_fan = on_fan;
-        last_on_dehumidifier = on_dehumidifier;
-        last_humidity = humidity;
+        last_pump_on = pump_on;
 
         write_to_sd();
         next_write_to_sd = millis() + cfg.loggingInterval * 60 * 1000;
@@ -2829,19 +2623,10 @@ void loop() {
 
     // Update the on-display chart
     if (do_update_chart) {
-      update_chart(temp, humidity);
+      // update_chart(temp, humidity);
       change_screen_state = 1;
     }
-  }
 
-  // Control relay
-  if (cfg.desiccantDehumidifier) {
-    digitalWrite(POWER_PIN, (on_fan || on_dehumidifier) ? LOW : HIGH); // power to unit
-    digitalWrite(HUMIDISTAT_PIN, on_dehumidifier ? LOW : HIGH);      // external humidistat
-  } else {
-    digitalWrite(FAN_PIN, on_fan ? LOW : HIGH);
-    digitalWrite(DEHUMIDIFIER_PIN, on_dehumidifier ? LOW : HIGH);
-  }
 
   // Update display
   if (counter_disp == 0 || change_screen_state) {
