@@ -3,7 +3,6 @@
 #include <WiFiUdp.h>
 #include <ArduinoMDNS.h>
 #include "arduino_secrets.h"
-#include "initial_config.h"
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <U8g2lib.h>
