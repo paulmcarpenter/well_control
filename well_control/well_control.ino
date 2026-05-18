@@ -877,9 +877,6 @@ int part = 0;
 bool show_ip = true;
 bool on_fan = false;
 bool on_dehumidifier = false;
-bool force_fan = false;
-bool force_dehumidifier = false;
-unsigned long unforce_time = 0; 
 unsigned long wifi_begin_time = 0;
 unsigned long wifi_timeout_time = 0;
 bool server_running = false;
@@ -1095,15 +1092,9 @@ static void update_icons(int include_menu)
 
     if (cfg.hasFan) {
       u8g2.drawBitmap(110, 2, 2, 16, on_fan ? icon_fan_on_16x16 : icon_fan_off_16x16);
-      if (force_fan) {
-        u8g2.drawLine(111, 19, 124,19);
-      }
     }
     if (cfg.hasDehumidifier) {
       u8g2.drawBitmap(110, 25, 2, 16, on_dehumidifier ? icon_dehumidifier_on_16x16 : icon_dehumidifier_off_16x16);
-      if (force_dehumidifier) {
-        u8g2.drawLine(111, 42, 124,42);
-      }
     }
     if (include_menu) {
       u8g2.drawBitmap(110, 48, 2, 16, icon_menu_16x16);
@@ -1149,43 +1140,6 @@ static float calc_dew_point(float temp, float humidity)
 }
 
 
-#define NUM_FORCE_DURATIONS 5
-#define TIME_MIN 60 * 1000
-const int force_durations[NUM_FORCE_DURATIONS] = {1, 15 * TIME_MIN, 60 * TIME_MIN, 120 * TIME_MIN, 0};
-const char *force_durations_str[NUM_FORCE_DURATIONS] = {
-    /* Disable: only if currently forced */ "0 secs", "15 mins", "1 hour", "2 hours", "Cancel"
-};
-
-int force_duration_idx = 0;
-int force_num = 0;                // which force screen are we on
-uint32_t force_screen_timer = 0;  // return to normal screen after 1 minute
-
-static void update_force_screen()
-{
-    u8g2.clearBuffer();
-    u8g2.setFont(u8g2_font_5x7_tf);
-
-    char buf[32];
-    sprintf(buf, "Force %s", (force_num == 1) ? "fan" : "dehumidifier"),
-
-    u8g2.drawStr(2, 30, buf);
-    u8g2.drawStr(2, 40, force_durations_str[force_duration_idx]);
-    if (force_num == 1) {
-      u8g2.drawLine(50, 35, 70,35);
-      u8g2.drawLine(70, 35, 70,10);
-      u8g2.drawLine(70, 10, 108,10);
-    } else {
-      u8g2.drawLine(50, 35, 108,35);
-    }
-
-    update_icons(0 /* include_menu */);
-    if (force_duration_idx < NUM_FORCE_DURATIONS-1) {
-        u8g2.drawStr(112, 60, "OK");
-    } else {
-       u8g2.drawStr(92, 60, "CANCEL");
-    }
-    u8g2.sendBuffer();
-}
 
 static void html_directory(WiFiClient client, File root, const char *dirname)
 {
@@ -1363,13 +1317,11 @@ static void show_status_json(WiFiClient client)
       "{\"time\":\"%s\","
       "\"in\":{\"t\":%s,\"h\":%s,\"dew\":%s},"
       "\"out\":{\"t\":%s,\"h\":%s,\"dew\":%s},"
-      "\"fan\":%s,\"dehum\":%s,\"forceFan\":%s,"
-      "\"forceDehum\":%s,\"nanCount\":%d,\"dewDelta\":%s,"
+      "\"fan\":%s,\"dehum\":%s,"
       "\"lux\":%.2f}\r\n",
       ts.c_str(),
       pa, pb, pc, pd, pe, pf,
-      on_fan ? "true" : "false", on_dehumidifier ? "true" : "false", force_fan ? "true" : "false",
-      force_dehumidifier ? "true" : "false", nanCount, pg,
+      on_fan ? "true" : "false", on_dehumidifier ? "true" : "false",
       lux);
 
   if (n >= (int)sizeof(buf))
@@ -2087,11 +2039,9 @@ static void parseConfig(String line)
 
     if (!cfg.hasFan) {
       on_fan = false;
-      force_fan = false;
     }
     if (!cfg.hasFan) {
       on_dehumidifier = false;
-      force_dehumidifier = false;
     }
 
     saveConfig();
@@ -2530,8 +2480,6 @@ int counter_disp = 0;
 int counter_wifi = 0;
 int cc = 0;
 
-#define FORCE_SCREEN_TIME (1000 * 60) // One minute
-
 
 static inline void wifi_connect_or_disconnect()
 {
@@ -2796,24 +2744,10 @@ void loop() {
 
   int change_screen_state = 0;
 
-  if (unforce_time != 0) {
-    signed long delta = (signed long)(millis() - unforce_time);
-    if (delta >= 0) {
-      unforce_time = 0;
-      force_fan = 0;
-      force_dehumidifier = 0;
-      change_screen_state = 1;
-    }
-  }
-
   bool do_update_state = 0;
   long delta = millis() - next_update_state;
   if (delta >= 0) {
-      if (force_fan == 0 && force_dehumidifier == 0) {
-        do_update_state = 1;
-      } else {
-        next_update_state = millis() + 1000; // check again in one second
-      }
+      do_update_state = 1;
   }
 
   bool do_update_chart = 0;
@@ -2931,11 +2865,7 @@ void loop() {
       }
 
     if (display_on) {
-      if (force_num == 0) {
-          update_main_screen();
-      } else {
-          update_force_screen();
-      }
+      update_main_screen();
     }
     counter_disp = 20;
   }
