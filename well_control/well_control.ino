@@ -90,6 +90,15 @@ const int ADC_MAX = (1 << ADC_BITS) - 1;
 // 4.5 V is slightly above expected full scale.
 const float ADC_OVERVOLTAGE_LIMIT = 4.5;
 
+const int SUPPLY_24V_TIME_MS = 1000;   // Time for 24V supply to stabilise before taking a measurement
+const int MEASUREMENT_TIME_MS = 500;   // Time over which to take a measurement
+long sum_adc_values = 0;
+int num_adc_values = 0;
+bool supply_24v_on = false;
+long supply_24v_on_time = 0;
+long next_measurement_time = 0;
+
+
 #define WIFI
 
 WiFiUDP Udp; // A UDP instance to let us send and receive packets over UDP
@@ -644,6 +653,7 @@ pinMode(PUMP_PIN, INPUT);
     }
     #endif
 
+  next_measurement_time = millis() + SUPPLY_24V_TIME_MS + MEASUREMENT_TIME_MS;
 }
 
 #if 0
@@ -2424,7 +2434,7 @@ static void maybeSendNtfyPumpOnAlert() {
   long delta = millis() - pump_on_time;
   if (delta < cfg.ntfyPumpOnTime * 60 * 1000) {
       return;
-  })
+  }
 
   if (ntfyPublishAlert()) {
     ntfyTimeOnLatched = true;
@@ -2458,6 +2468,52 @@ void loop() {
   } else if (pump_on_time == 0) {
     pump_on_time = millis();
   }
+
+  if (next_measurement_time) {
+    if ((millis() + SUPPLY_24V_TIME_MS + MEASUREMENT_TIME_MS - next_measurement_time) > 0) {
+      if (!supply_24v_on) {
+        digitalWrite(SENSOR_ENABLE_PIN, LOW); // sensor power on
+        supply_24v_on = true;
+        supply_24v_on_time = millis();
+      }
+    }
+
+    if (supply_24v_on) {
+      float raw = analogRead(SENSOR_ADC_PIN);
+      float instant_voltage = raw * ADC_REF_V / ADC_MAX;
+      if (instant_voltage > ADC_OVERVOLTAGE_LIMIT) {
+          digitalWrite(SENSOR_ENABLE_PIN, HIGH); // sensor power off
+          error("Overvoltage");
+      }
+
+      if (millis() - supply_24v_on_time > SUPPLY_24V_TIME_MS) { 
+          // Supply is on and stabilized
+          if ((millis() - next_measurement_time) < 0) {
+            sum_adc_values += raw;
+            num_adc_values ++;
+          }
+      }
+    }
+
+    if ((millis() - next_measurement_time) > 0) {
+      float raw_avg = num_adc_values > 0 ? sum_adc_values / num_adc_values : 0;
+      float voltage = raw_avg * ADC_REF_V / ADC_MAX;
+      float current_mA = voltage / SHUNT_OHMS * 1000.0;
+      water_depth =  (current_mA - SENSOR_MIN_MA) * DEPTH_MAX_M / (SENSOR_MAX_MA - SENSOR_MIN_MA);
+
+      next_measurement_time = 0;
+      sum_adc_values = 0;
+      num_adc_values = 0;
+
+      // Turn off if it makes sense
+      if (!next_measurement_time ||
+          (millis() + 2 * SUPPLY_24V_TIME_MS + MEASUREMENT_TIME_MS - next_measurement_time < 0)) {
+        digitalWrite(SENSOR_ENABLE_PIN, HIGH); // sensor power off
+      }
+    }
+  }
+
+
 
   int change_screen_state = 0;
 
