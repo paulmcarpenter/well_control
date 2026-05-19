@@ -66,6 +66,25 @@ MDNS mdns(udp);
 
 // Pin to supply power to the sensor
 #define SENSOR_ENABLE_PIN 7
+const int SENSOR_ADC_PIN = A0;
+
+// Your current-sense resistor
+const float SHUNT_OHMS = 220.0;
+
+// Sensor scaling
+const float SENSOR_MIN_MA = 4.0;
+const float SENSOR_MAX_MA = 20.0;
+const float DEPTH_MAX_M = 5.0;
+
+// UNO R4 / Arduino ADC settings.
+// This uses 12-bit readings: 0..4095
+const float ADC_REF_V = 5.0;
+const int ADC_BITS = 12;
+const int ADC_MAX = (1 << ADC_BITS) - 1;
+
+// Fault threshold: normal full scale is 20 mA -> 4.40 V with 220 Ω.
+// 4.5 V is slightly above expected full scale.
+const float ADC_OVERVOLTAGE_LIMIT = 4.5;
 
 #define WIFI
 
@@ -447,6 +466,24 @@ uint8_t sh1106ReadByte(uint8_t i2cAddr, uint8_t page, uint8_t column) {
 }
 
 
+float readAdcVoltage() {
+  int raw = analogRead(SENSOR_ADC_PIN);
+
+  return raw * ADC_REF_V / ADC_MAX;
+}
+
+float get_water_depth()
+{
+  float voltage = readAdcVoltage();
+    Serial.print("Read voltage ");
+  Serial.println(voltage);
+  // Convert voltage across shunt to loop current.
+  float current_mA = voltage / SHUNT_OHMS * 1000.0;
+      Serial.print("Read current ");
+  Serial.println(current_mA);
+  return (current_mA - SENSOR_MIN_MA) *
+            DEPTH_MAX_M / (SENSOR_MAX_MA - SENSOR_MIN_MA);
+}
 
 
 void setup() {
@@ -482,15 +519,39 @@ void setup() {
   
   // Test power control
   pinMode(SENSOR_ENABLE_PIN,  OUTPUT);
+    // Use higher resolution than the Arduino default.
+  analogReadResolution(ADC_BITS);
+
   while (1) {
 
-    message("Power off");
     digitalWrite(SENSOR_ENABLE_PIN, HIGH); // sensor power off
-    delay(10000);
 
-    message("Power on");
+    for (int i=0; i < 20; i++) {
+      water_depth = get_water_depth();
+      u8g2.clearBuffer(); 
+      u8g2.setFont(u8g2_font_5x7_tf);
+      u8g2.drawStr(0,10, "Power off");
+      u8g2.setFont(u8g2_font_helvB14_tf);
+      char buf[20];
+      sprintf(buf, "%.3f m", water_depth);
+      u8g2.drawStr(12,43,buf);
+      u8g2.sendBuffer();
+      delay(500);
+    }
+
     digitalWrite(SENSOR_ENABLE_PIN, LOW); // sensor power on
-    delay(10000);
+    for (int i=0; i < 20; i++) {
+      water_depth = get_water_depth();
+      u8g2.clearBuffer(); 
+      u8g2.setFont(u8g2_font_5x7_tf);
+      u8g2.drawStr(0,10, "Power on");
+      u8g2.setFont(u8g2_font_helvB14_tf);
+      char buf[20];
+      sprintf(buf, "%.3f m", water_depth);
+      u8g2.drawStr(12,43,buf);
+      u8g2.sendBuffer();
+      delay(500);
+    }
   }
 
   #ifdef USE_MATRIX
