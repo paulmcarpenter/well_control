@@ -917,6 +917,15 @@ static void update_main_screen()
     u8g2.drawStr(12,23,buf);
 
     draw_chart(27, 53);
+
+#ifdef WIFI
+    u8g2.setFont(u8g2_font_5x7_tf);
+    IPAddress ip = WiFi.localIP();
+    sprintf(buf, "IP: %d.%d.%d.%d", ip[0], ip[1], ip[2], ip[3]);
+    u8g2.drawStr(12,63, buf);
+#endif
+
+
     // u8g2.drawFrame(0,16,128,48);
     update_icons(1 /* include_menu*/);
     u8g2.sendBuffer();
