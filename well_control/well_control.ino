@@ -482,12 +482,12 @@ float readAdcVoltage(int readTime_ms) {
 float get_water_depth()
 {
   float voltage = readAdcVoltage(500);
-  Serial.print("Read voltage ");
-  Serial.println(voltage);
+  // Serial.print("Read voltage ");
+  // Serial.println(voltage);
   // Convert voltage across shunt to loop current.
   float current_mA = voltage / SHUNT_OHMS * 1000.0;
-      Serial.print("Read current ");
-  Serial.println(current_mA);
+  // Serial.print("Read current ");
+  // Serial.println(current_mA);
   return (current_mA - SENSOR_MIN_MA) *
             DEPTH_MAX_M / (SENSOR_MAX_MA - SENSOR_MIN_MA);
 }
@@ -524,6 +524,34 @@ void setup() {
   u8g2.begin();
   u8g2.sendF("c", 0xA7);  // invert black/white
   
+  // Initialize SD card
+  message("Initialize SD card...");
+  if (!SD.begin(SPI_CS_PIN))
+  {
+    error("SD initialization failed!");
+    while (1);
+  }
+
+  Serial.println("SD initialization done.");
+
+#if 0
+  // Test SD
+      File f = SD.open("TMP.TXT", FILE_WRITE);
+      f.println("Test!");
+      f.close(); 
+
+      char buf[1024];
+      f = SD.open("TMP.TXT");
+      int len;
+      while ((len = f.read(buf, sizeof(buf)-1)) > 0)
+      {
+        buf[len] = 0;
+        Serial.print(buf);
+      }
+      f.close();
+#endif
+
+
   // Test power control
   pinMode(SENSOR_ENABLE_PIN,  OUTPUT);
     // Use higher resolution than the Arduino default.
@@ -561,20 +589,6 @@ void setup() {
     }
   }
 
-  #ifdef USE_MATRIX
-  matrix.begin();
-  show_canvas(123, 1);
-  #endif // USE_MATRIX
-
-  // Initialize SD card
-  message("Initialize SD card...");
-  if (!SD.begin(SPI_CS_PIN))
-  {
-    error("SD initialization failed!");
-    while (1);
-  }
-
-  Serial.println("SD initialization done.");
 
 
 #ifdef WIFI
