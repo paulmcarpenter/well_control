@@ -64,6 +64,9 @@ MDNS mdns(udp);
 // SPI for SD card
 #define SPI_CS_PIN 10
 
+// Pin to detect pump on
+#define PUMP_PIN 9
+
 // Pin to supply power to the sensor
 #define SENSOR_ENABLE_PIN 7
 const int SENSOR_ADC_PIN = A0;
@@ -504,10 +507,6 @@ void setup() {
   Wire.setClock(50000);
   Wire.setWireTimeout(5000);   // in us: prevent lockups
 
-  Serial.println("Well control!");
-
-
-
   Serial.print("Commit ID: 0x");
   Serial.println(GIT_COMMIT_ID, HEX);
 
@@ -534,25 +533,7 @@ void setup() {
 
   Serial.println("SD initialization done.");
 
-#if 0
-  // Test SD
-      File f = SD.open("TMP.TXT", FILE_WRITE);
-      f.println("Test!");
-      f.close(); 
-
-      char buf[1024];
-      f = SD.open("TMP.TXT");
-      int len;
-      while ((len = f.read(buf, sizeof(buf)-1)) > 0)
-      {
-        buf[len] = 0;
-        Serial.print(buf);
-      }
-      f.close();
-#endif
-
-
-  // Test power control
+  // Power control
   pinMode(SENSOR_ENABLE_PIN,  OUTPUT);
     // Use higher resolution than the Arduino default.
   analogReadResolution(ADC_BITS);
@@ -589,7 +570,7 @@ void setup() {
     }
   }
 
-
+pinMode(PUMP_PIN, INPUT);
 
 #ifdef WIFI
   String fv = WiFi.firmwareVersion();
@@ -611,10 +592,6 @@ void setup() {
     }
 
     init_chart();
-
-    Serial.print("sizeof(Config) = ");
-    Serial.println(sizeof(Config));
-    delay(1000);
 
   bool swrf   = R_SYSTEM->RSTSR1_b.SWRF;    // Software reset (watchdog)
   bool wdtrf  = R_SYSTEM->RSTSR1_b.WDTRF;
@@ -2453,13 +2430,6 @@ void loop() {
   Watchdog.poll();
   Watchdog.debug(10);
 
-  long d = millis() - lastPrint;
-  if (d > 1000) {
-      Serial.print("maxDelta ");
-      Serial.println(Watchdog.getMaxDelta());
-      lastPrint = millis();
-  }
-
   long millis_at_start = millis();
 
   bool busyWeb = false;
@@ -2472,16 +2442,12 @@ void loop() {
   }
   Watchdog.debug(12);
 
+  pump_on = !digitalRead(PUMP_PIN);
+
   int change_screen_state = 0;
 
-  bool do_update_state = 0;
-  long delta = millis() - next_update_state;
-  if (delta >= 0) {
-      do_update_state = 1;
-  }
-
   bool do_update_chart = 0;
-  delta = millis() - next_update_chart;
+  long delta = millis() - next_update_chart;
   if (delta >= 0) {
     do_update_chart = 1;
     int interval = 24 * 60 * 60 * 1000 / CHART_LEN;
