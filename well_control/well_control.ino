@@ -78,7 +78,7 @@ const float DEPTH_MAX_M = 5.0;
 
 // UNO R4 / Arduino ADC settings.
 // This uses 12-bit readings: 0..4095
-const float ADC_REF_V = 5.0;
+const float ADC_REF_V = 4.899; // when running from 24V PSU
 const int ADC_BITS = 12;
 const int ADC_MAX = (1 << ADC_BITS) - 1;
 
@@ -466,16 +466,23 @@ uint8_t sh1106ReadByte(uint8_t i2cAddr, uint8_t page, uint8_t column) {
 }
 
 
-float readAdcVoltage() {
-  int raw = analogRead(SENSOR_ADC_PIN);
+float readAdcVoltage(int readTime_ms) {
 
-  return raw * ADC_REF_V / ADC_MAX;
+  long long total = 0;
+  for (int t = 0; t < readTime_ms; t++) {
+    total += analogRead(SENSOR_ADC_PIN);
+    delay(1);
+  }
+
+  float raw_avg = (float)total / readTime_ms;
+
+  return raw_avg * ADC_REF_V / ADC_MAX;
 }
 
 float get_water_depth()
 {
-  float voltage = readAdcVoltage();
-    Serial.print("Read voltage ");
+  float voltage = readAdcVoltage(500);
+  Serial.print("Read voltage ");
   Serial.println(voltage);
   // Convert voltage across shunt to loop current.
   float current_mA = voltage / SHUNT_OHMS * 1000.0;
@@ -492,7 +499,7 @@ void setup() {
   while (!Serial) {
     ; // wait for serial port to connect. Needed for native USB port only
   }
-  delay(5000); // to not lose serial
+  delay(2000); // to not lose serial
   Wire.begin();
   Wire.setClock(50000);
   Wire.setWireTimeout(5000);   // in us: prevent lockups
@@ -524,6 +531,7 @@ void setup() {
 
   while (1) {
 
+#if 0
     digitalWrite(SENSOR_ENABLE_PIN, HIGH); // sensor power off
 
     for (int i=0; i < 20; i++) {
@@ -536,8 +544,8 @@ void setup() {
       sprintf(buf, "%.3f m", water_depth);
       u8g2.drawStr(12,43,buf);
       u8g2.sendBuffer();
-      delay(500);
     }
+    #endif
 
     digitalWrite(SENSOR_ENABLE_PIN, LOW); // sensor power on
     for (int i=0; i < 20; i++) {
@@ -550,7 +558,6 @@ void setup() {
       sprintf(buf, "%.3f m", water_depth);
       u8g2.drawStr(12,43,buf);
       u8g2.sendBuffer();
-      delay(500);
     }
   }
 
