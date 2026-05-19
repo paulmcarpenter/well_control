@@ -39,6 +39,7 @@ static float lux = -1;
 bool pump_on = false;
 bool last_pump_on = false;
 float water_depth = 0.0;
+long pump_on_time = 0;
 
 long next_write_to_sd = 0;
 long next_update_state = 0;
@@ -47,7 +48,7 @@ long next_update_rtc_time = 0;
 bool setRTC = false;
 
 int ntfyLastSentYday = -1;
-bool ntfyHumidityLatched = false;
+bool ntfyTimeOnLatched = false;
 
 bool display_on = true;
 
@@ -2332,7 +2333,9 @@ static bool ntfyPublishWithClient(Client &client, const ParsedNtfyServer &server
   RTCTime now = getCorrectedRTCTime();
   char body[256];
   snprintf(body, sizeof(body),
-           "Warning TBD.");
+           "%s: Pump on time exceeded %d minutes.",
+           cfg.description[0] ? cfg.description : cfg.hostname,
+           cfg.ntfyPumpOnTime);
 
   const int contentLength = strlen(body);
   client.print("POST ");
@@ -2383,7 +2386,7 @@ static bool ntfyCanSendToday() {
 
 static void resetNtfyDailyLimit() {
   ntfyLastSentYday = -1;
-  ntfyHumidityLatched = false;
+  ntfyTimeOnLatched = false;
 }
 
 static bool ntfyPublishAlert() {
@@ -2414,11 +2417,17 @@ static bool ntfyPublishAlert() {
   return ntfyPublishWithClient(plain, server);
 }
 
-static void maybeSendNtfyHumidityAlert() {
-  if (true)
-    return; // For now, no reason to send a ntfy alert
+static void maybeSendNtfyPumpOnAlert() {
+  if (pump_on_time == 0) {
+    return;
+  }
+  long delta = millis() - pump_on_time;
+  if (delta < cfg.ntfyPumpOnTime * 60 * 1000) {
+      return;
+  })
+
   if (ntfyPublishAlert()) {
-    ntfyHumidityLatched = true;
+    ntfyTimeOnLatched = true;
     ntfyLastSentYday = dayOfYearId(getCorrectedRTCTime());
   }
 }
@@ -2439,10 +2448,16 @@ void loop() {
       // Required for ArduinoMDNS library
       mdns.run();
       busyWeb = handle_web_server();
+      maybeSendNtfyPumpOnAlert();
   }
   Watchdog.debug(12);
 
   pump_on = !digitalRead(PUMP_PIN);
+  if (!pump_on) {
+    pump_on_time = 0;
+  } else if (pump_on_time == 0) {
+    pump_on_time = millis();
+  }
 
   int change_screen_state = 0;
 
