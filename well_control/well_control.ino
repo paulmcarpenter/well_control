@@ -144,9 +144,6 @@ static void sanitizeHostnameInPlace(char *buf, size_t buflen) {
   t.toCharArray(buf, buflen);
 }
 
-int nanCount = 0; // Total number of NaNs since last write_to_sd
-uint32_t timeOfFirstNaN = 0;
-
 static inline void setDefaultConfig() {
   cfg.magic = CFG_MAGIC;
   cfg.version = CFG_VERSION;
@@ -477,9 +474,6 @@ void setup() {
     delay(10000);
   }
 
-
-
-
   Serial.print("Commit ID: 0x");
   Serial.println(GIT_COMMIT_ID, HEX);
 
@@ -502,7 +496,6 @@ void setup() {
   matrix.begin();
   show_canvas(123, 1);
   #endif // USE_MATRIX
-
 
   // Initialize SD card
   message("Initialize SD card...");
@@ -660,112 +653,45 @@ const uint8_t icon_wifi_16x8[] PROGMEM = {
   0b00001000, 0b00000000
 };
 
-const uint8_t icon_light_switch_16x8[] PROGMEM = {
-  0b00000001, 0b10000000,
-  0b00000010, 0b01000000,
-  0b00000011, 0b11000000,
-  0b00000111, 0b11100000,
-  0b11001111, 0b11110110,
-  0b00001111, 0b11110000,
-  0b00100111, 0b11100100,
-  0b01000011, 0b11000010
-};
 
-const uint8_t icon_fan_on_16x16[] PROGMEM = {
-  0b00000000, 0b11100000,
-  0b00000001, 0b11110000,
-  0b00000011, 0b11110000,
-  0b01100011, 0b11100000,
-  0b11110011, 0b11000000,
-  0b11111011, 0b10000000,
-  0b11111101, 0b01111000,
-  0b01111111, 0b11111100,
-  0b00111101, 0b01111110,
-  0b00000011, 0b10111110,
-  0b00000111, 0b10011110,
-  0b00001111, 0b10001100,
-  0b00011111, 0b10000000,
+const uint8_t icon_pump_on_16x16_A[] PROGMEM = {
+  0b00000000, 0b00000000,
+  0b00000100, 0b00000000,
   0b00011111, 0b00000000,
+  0b00000100, 0b00000000,
   0b00001110, 0b00000000,
-  0b00000000, 0b00000000
+  0b01001110, 0b00000000,
+  0b01001111, 0b11110000,
+  0b01001110, 0b00100000,
+  0b01000000, 0b00100000,
+  0b00000000, 0b00100000,
+  0b00000001, 0b01000000,
+  0b00000000, 0b00100000,
+  0b00000010, 0b10100000,
+  0b00010101, 0b01010000,
+  0b00101010, 0b10101000,
+  0b01010101, 0b01010100
 };
 
-const uint8_t icon_fan_off_16x16[] PROGMEM = {
-  0b00000000, 0b11100000,
-  0b00000001, 0b00010000,
-  0b00000010, 0b00010000,
-  0b01100010, 0b00100000,
-  0b10010010, 0b01000000,
-  0b10001011, 0b10000000,
-  0b10000101, 0b01111000,
-  0b01000111, 0b10000100,
-  0b00111101, 0b01000010,
-  0b00000011, 0b10100010,
-  0b00000100, 0b10010010,
-  0b00001000, 0b10001100,
-  0b00010000, 0b10000000,
-  0b00010001, 0b00000000,
+const uint8_t icon_pump_on_16x16_B[] PROGMEM = {
+  0b00000000, 0b00000000,
+  0b00000100, 0b00000000,
+  0b00011111, 0b00000000,
+  0b00000100, 0b00000000,
   0b00001110, 0b00000000,
-  0b00000000, 0b00000000
+  0b01001110, 0b00000000,
+  0b01001111, 0b11110000,
+  0b01001110, 0b00100000,
+  0b01000000, 0b00100000,
+  0b00000001, 0b01000000,
+  0b00000000, 0b00100000,
+  0b00000001, 0b01000000,
+  0b00000000, 0b00101000,
+  0b00001010, 0b10100000,
+  0b01010101, 0b01010100,
+  0b00101010, 0b10101010
 };
 
-const uint8_t icon_dehumidifier_on_16x16[] PROGMEM = {
-  0b00000011, 0b11000000,
-  0b00000011, 0b11000000,
-  0b00000111, 0b11100000,
-  0b00000111, 0b11100000,
-  0b00001111, 0b11110000,
-  0b00001111, 0b11110000,
-  0b00011111, 0b11111000,
-  0b00111111, 0b11111100,
-  0b00111111, 0b11111100,
-  0b01111111, 0b11111110,
-  0b01111111, 0b11111110,
-  0b00111111, 0b11111100,
-  0b00111111, 0b11111100,
-  0b00011111, 0b11111000,
-  0b00001111, 0b11110000,
-  0b00000111, 0b11100000
-};
-
-const uint8_t icon_dehumidifier_off_16x16[] PROGMEM = {
-  0b00000011, 0b11000000,
-  0b00000010, 0b01000000,
-  0b00000100, 0b00100000,
-  0b00000100, 0b00100000,
-  0b00001000, 0b00010000,
-  0b00001000, 0b00010000,
-  0b00010000, 0b00001000,
-  0b00100000, 0b00000100,
-  0b00100000, 0b00000100,
-  0b01000000, 0b00000010,
-  0b01000000, 0b00000010,
-  0b00100000, 0b00000100,
-  0b00100000, 0b00000100,
-  0b00010000, 0b00001000,
-  0b00001000, 0b00010000,
-  0b00000111, 0b11100000
-};
-
-const uint8_t icon_menu_16x16[] PROGMEM = {
-
-  0b00000000, 0b00000000,
-  0b01100111, 0b11111100,
-  0b01100111, 0b11111100,
-  0b01100111, 0b11111100,
-  0b00000000, 0b00000000,
-  0b00000000, 0b00000000,
-  0b01100111, 0b11111100,
-  0b01100111, 0b11111100,
-  0b01100111, 0b11111100,
-  0b00000000, 0b00000000,
-  0b00000000, 0b00000000,
-  0b01100111, 0b11111100,
-  0b01100111, 0b11111100,
-  0b01100111, 0b11111100,
-  0b00000000, 0b00000000,
-  0b00000000, 0b00000000
-};
 
 #ifdef USE_MATRIX
 int counter_matrix = 0;
@@ -930,7 +856,6 @@ static void write_to_sd()
           currentTime.getMinutes(),
           currentTime.getSeconds(),
           water_depth, pump_on);
-    nanCount = 0;
 
     bool existed = SD.exists(filename);
     File f = SD.open(filename, FILE_WRITE);
@@ -966,17 +891,11 @@ static void update_icons(int include_menu)
 #endif
 
 
-#if 0
-    if (cfg.hasFan) {
-      u8g2.drawBitmap(110, 2, 2, 16, on_fan ? icon_fan_on_16x16 : icon_fan_off_16x16);
-    }
-    if (cfg.hasDehumidifier) {
-      u8g2.drawBitmap(110, 25, 2, 16, on_dehumidifier ? icon_dehumidifier_on_16x16 : icon_dehumidifier_off_16x16);
-    }
-#endif
-    if (include_menu) {
-      u8g2.drawBitmap(110, 48, 2, 16, icon_menu_16x16);
-    }
+  if (pump_on) {
+      int frame = 0; // for now
+      u8g2.drawBitmap(110, 2, 2, 16, frame ? icon_pump_on_16x16_B : icon_pump_on_16x16_A);
+  }
+
 }
 
 static void wifi_loading_screen()
