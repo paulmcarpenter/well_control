@@ -462,17 +462,7 @@ void setup() {
 
   Serial.println("Well control!");
 
-  pinMode(SENSOR_ENABLE_PIN,  OUTPUT);
-  while (1) {
 
-    Serial.println("Power off");
-    digitalWrite(SENSOR_ENABLE_PIN, HIGH); // sensor power off
-    delay(10000);
-
-    Serial.println("Power on");
-    digitalWrite(SENSOR_ENABLE_PIN, LOW); // sensor power on
-    delay(10000);
-  }
 
   Serial.print("Commit ID: 0x");
   Serial.println(GIT_COMMIT_ID, HEX);
@@ -487,11 +477,22 @@ void setup() {
   printConfig();
 
   // Initialize display
-
-
   u8g2.begin();
   u8g2.sendF("c", 0xA7);  // invert black/white
   
+  // Test power control
+  pinMode(SENSOR_ENABLE_PIN,  OUTPUT);
+  while (1) {
+
+    message("Power off");
+    digitalWrite(SENSOR_ENABLE_PIN, HIGH); // sensor power off
+    delay(10000);
+
+    message("Power on");
+    digitalWrite(SENSOR_ENABLE_PIN, LOW); // sensor power on
+    delay(10000);
+  }
+
   #ifdef USE_MATRIX
   matrix.begin();
   show_canvas(123, 1);
@@ -911,7 +912,7 @@ static void wifi_loading_screen()
 static void update_main_screen()
 {
     u8g2.clearBuffer();
-    u8g2.setFont(u8g2_font_helvB14_tf);
+    u8g2.setFont(u8g2_font_inb16_mf); // u8g2_font_helvB14_tf);
     char buf[20];
     sprintf(buf, "%.3f m", water_depth);
     u8g2.drawStr(12,23,buf);
