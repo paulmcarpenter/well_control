@@ -548,38 +548,7 @@ void setup() {
     // Use higher resolution than the Arduino default.
   analogReadResolution(ADC_BITS);
 
-  while (1) {
-
-#if 0
-    digitalWrite(SENSOR_ENABLE_PIN, HIGH); // sensor power off
-
-    for (int i=0; i < 20; i++) {
-      water_depth = get_water_depth();
-      u8g2.clearBuffer(); 
-      u8g2.setFont(u8g2_font_5x7_tf);
-      u8g2.drawStr(0,10, "Power off");
-      u8g2.setFont(u8g2_font_helvB14_tf);
-      char buf[20];
-      sprintf(buf, "%.3f m", water_depth);
-      u8g2.drawStr(12,43,buf);
-      u8g2.sendBuffer();
-    }
-    #endif
-
-    digitalWrite(SENSOR_ENABLE_PIN, LOW); // sensor power on
-    for (int i=0; i < 20; i++) {
-      water_depth = get_water_depth();
-      u8g2.clearBuffer(); 
-      u8g2.setFont(u8g2_font_5x7_tf);
-      u8g2.drawStr(0,10, "Power on");
-      u8g2.setFont(u8g2_font_helvB14_tf);
-      char buf[20];
-      sprintf(buf, "%.3f m", water_depth);
-      u8g2.drawStr(12,43,buf);
-      u8g2.sendBuffer();
-    }
-  }
-
+  
 pinMode(PUMP_PIN, INPUT);
 
 #ifdef WIFI
@@ -600,6 +569,40 @@ pinMode(PUMP_PIN, INPUT);
     if (lux == -2) {
       error("BHT1750 light meter not found");
     }
+while (1) {
+
+#if 0
+    digitalWrite(SENSOR_ENABLE_PIN, HIGH); // sensor power off
+
+    for (int i=0; i < 20; i++) {
+      water_depth = get_water_depth();
+      u8g2.clearBuffer(); 
+      u8g2.setFont(u8g2_font_5x7_tf);
+      u8g2.drawStr(0,10, "Power off");
+      u8g2.setFont(u8g2_font_helvB14_tf);
+      char buf[20];
+      sprintf(buf, "%.3f m", water_depth);
+      u8g2.drawStr(12,43,buf);
+      u8g2.sendBuffer();
+    }
+    #endif
+
+      lux = lightMeter.readLightLevel();
+      Serial.print("lux =");
+      Serial.println(lux);
+    digitalWrite(SENSOR_ENABLE_PIN, LOW); // sensor power on
+    for (int i=0; i < 20; i++) {
+      water_depth = get_water_depth();
+      u8g2.clearBuffer(); 
+      u8g2.setFont(u8g2_font_5x7_tf);
+      u8g2.drawStr(0,10, "Power on");
+      u8g2.setFont(u8g2_font_helvB14_tf);
+      char buf[20];
+      sprintf(buf, "%.3f m", water_depth);
+      u8g2.drawStr(12,43,buf);
+      u8g2.sendBuffer();
+    }
+  }
 
     init_chart();
 
