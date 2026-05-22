@@ -506,6 +506,11 @@ float get_water_depth()
 
 
 void setup() {
+
+  // Immediately turn off the supply for the sensor
+  pinMode(SENSOR_ENABLE_PIN,  OUTPUT);
+  digitalWrite(SENSOR_ENABLE_PIN, HIGH); // sensor power off
+
   // put your setup code here, to run once:
   Serial.begin(115200);
   while (!Serial) {
@@ -542,9 +547,7 @@ void setup() {
 
   Serial.println("SD initialization done.");
 
-  // Power control
-  pinMode(SENSOR_ENABLE_PIN,  OUTPUT);
-    // Use higher resolution than the Arduino default.
+  // Use higher resolution than the Arduino default.
   analogReadResolution(ADC_BITS);
 
 pinMode(PUMP_PIN, INPUT);
