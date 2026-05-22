@@ -2459,6 +2459,9 @@ static bool ntfyPublishAlert(const char *body) {
 }
 
 static void maybeSendNtfyPumpOnAlert() {
+  if (ntfyTimeOnLatched || !ntfyCanSendToday()) {
+    return;
+  }
   if (pump_on_time == 0) {
     return;
   }
@@ -2469,9 +2472,10 @@ static void maybeSendNtfyPumpOnAlert() {
 
   char body[256];
   snprintf(body, sizeof(body),
-           "%s: Pump on time exceeded %d minutes.",
+           "%s: Pump on time exceeded %d minute%s.",
            cfg.description[0] ? cfg.description : cfg.hostname,
-           cfg.ntfyPumpOnTime);
+           cfg.ntfyPumpOnTime,
+           cfg.ntfyPumpOnTime == 1 ? "" : "s");
   if (ntfyPublishAlert(body)) {
     ntfyTimeOnLatched = true;
     ntfyLastSentYday = dayOfYearId(getCorrectedRTCTime());
@@ -2580,7 +2584,7 @@ void loop() {
           if (ntfyPublishAlert(body)) {
             ntfyTimeOnLatched = true;
             ntfyLastSentYday = dayOfYearId(getCorrectedRTCTime());
-  }
+          }
       }
 
       long delta = millis() - supply_24v_on_time;
