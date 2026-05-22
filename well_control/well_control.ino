@@ -99,6 +99,8 @@ int num_adc_values = 0;
 bool supply_24v_on = false;
 long supply_24v_on_time = 0;
 long next_measurement_time = 0;
+long last_web_busy = 0;
+
 
 
 #define WIFI
@@ -2015,7 +2017,7 @@ static bool handle_web_server()
 
   // if you get a client,
 
-  Serial.println("new client");           // print a message out the serial port
+  // Serial.println("new client");           // print a message out the serial port
 
   unsigned long start = millis();
   
@@ -2225,7 +2227,7 @@ static bool handle_web_server()
 
   // close the connection:
   client.stop();
-  Serial.println("client disconnected");
+  // Serial.println("client disconnected");
   Watchdog.debug(127);
   return true;
 }
@@ -2466,6 +2468,8 @@ static void maybeSendNtfyPumpOnAlert() {
 
 long lastPrint = 0;
 
+
+
 void loop() {
 
   Watchdog.poll();
@@ -2480,6 +2484,9 @@ void loop() {
       // Required for ArduinoMDNS library
       mdns.run();
       busyWeb = handle_web_server();
+      if (busyWeb) {
+        last_web_busy = millis();
+      }
       maybeSendNtfyPumpOnAlert();
   }
   Watchdog.debug(12);
@@ -2491,12 +2498,43 @@ void loop() {
     pump_on_time = millis();
   }
 
+  // When is the next measurement?
+  long delta_sd = next_write_to_sd - millis();
+  long delta_chart = next_update_chart - millis();
+  if (delta_sd < 0) { delta_sd = 1000 * 1000; }
+  if (delta_chart < 0) { delta_chart = 1000 * 1000; }
+  next_measurement_time = millis() + min(delta_sd, delta_chart);
+
+  if (display_on || millis() - last_web_busy < 10 * 1000) {
+    next_measurement_time = millis() + 1000;
+  }
+
+
+  // Turn off power if it makes sense
+  long delta_off = millis() + 2 * SUPPLY_24V_TIME_MS + MEASUREMENT_TIME_MS - next_measurement_time;
+  if (!next_measurement_time ||
+      (delta_off < 0)) {
+    if (supply_24v_on) {
+      Serial.println("Turn off power");
+      digitalWrite(SENSOR_ENABLE_PIN, HIGH); // sensor power off
+      supply_24v_on = false;
+    }
+  }
+
   if (next_measurement_time) {
-    if ((millis() + SUPPLY_24V_TIME_MS + MEASUREMENT_TIME_MS - next_measurement_time) > 0) {
+
+    long delta = millis() + SUPPLY_24V_TIME_MS + MEASUREMENT_TIME_MS - next_measurement_time;
+    // Serial.print("Time since power on: ");
+    //Serial.println(delta);
+
+    if (delta > 0) {
       if (!supply_24v_on) {
+        Serial.println("Turn on power");
         digitalWrite(SENSOR_ENABLE_PIN, LOW); // sensor power on
         supply_24v_on = true;
         supply_24v_on_time = millis();
+      } else {
+        // Serial.println("Power already on");
       }
     }
 
@@ -2506,6 +2544,7 @@ void loop() {
       if (instant_voltage > ADC_OVERVOLTAGE_LIMIT) {
           digitalWrite(SENSOR_ENABLE_PIN, HIGH); // sensor power off
           error("Overvoltage");
+          supply_24v_on = false;
       }
 
       if (millis() - supply_24v_on_time > SUPPLY_24V_TIME_MS) { 
@@ -2525,15 +2564,8 @@ void loop() {
       min_water_depth = min(water_depth, min_water_depth);
       max_water_depth = max(water_depth, max_water_depth);
 
-      next_measurement_time = 0;
       sum_adc_values = 0;
       num_adc_values = 0;
-
-      // Turn off if it makes sense
-      if (!next_measurement_time ||
-          (millis() + 2 * SUPPLY_24V_TIME_MS + MEASUREMENT_TIME_MS - next_measurement_time < 0)) {
-        digitalWrite(SENSOR_ENABLE_PIN, HIGH); // sensor power off
-      }
     }
   }
 
@@ -2545,7 +2577,7 @@ void loop() {
   long delta = millis() - next_update_chart;
   if (delta >= 0) {
     do_update_chart = 1;
-    int interval = 24 * 60 * 60 * 1000 / CHART_LEN;
+    int interval = 10 * 1000; // 24 * 60 * 60 * 1000 / CHART_LEN;
     next_update_chart = millis() + interval;
   } 
 
