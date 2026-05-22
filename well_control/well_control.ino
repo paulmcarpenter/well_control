@@ -983,7 +983,7 @@ static void update_icons(int include_menu)
 
 
   if (pump_on) {
-      int frame = (millis() & 512) ? 1 : 0; // for now
+      int frame = (millis() & 2048) ? 1 : 0; // for now
       u8g2.drawBitmap(110, 2, 2, 16, frame ? icon_pump_on_16x16_B : icon_pump_on_16x16_A);
   }
 
@@ -1164,9 +1164,11 @@ static void show_status_json(WiFiClient client)
       "\r\n"
       "{\"time\":\"%s\","
       "\"depth\":%.3f,"
+      "\"pump\":%s,"
       "\"lux\":%.2f}\r\n",
       ts.c_str(),
       water_depth,
+      pump_on ? "true" : "false",
       lux);
 
   if (n >= (int)sizeof(buf))

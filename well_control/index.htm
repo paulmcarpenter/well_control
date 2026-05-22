@@ -1,34 +1,23 @@
 <!doctype html><html><head>
-<title>Humidity Control</title>
+<title>Well Control</title>
 <meta name='viewport' content='width=device-width, initial-scale=1'>
 <link rel="stylesheet" href="/app.css">
 </head><body>
 <div class='wrap'>
-<div class='top'><div class='title'>Humidity Control</div>
+<div class='top'><div class='title'>Well Control</div>
 <div class='time' id='time'>—</div></div>
 
 <div class='grid'>
 
 <div class='card'>
-<div class='k'>Indoor</div>
-<div class='v' id='in_v'>—</div>
-<div class='sub' id='in_dew'>—</div>
-</div>
-
-<div class='card' id='outdoor'>
-<div class='k'>Outdoor</div>
-<div class='v' id='out_v'>—</div>
-<div class='sub' id='out_dew'>—</div>
+<div class='k'>Depth</div>
+<div class='v' id='depth'>—</div>
 </div>
 
 </div>
 
 <div class='row'>
-<span class='pill' id='fan'>Fan: —</span>
-<span class='pill' id='dehum'>Dehumidifier: —</span>
-<span class='pill on' id='heater' style="display:none">Heater on or cooldown</span>
-<span class='pill' id='nan'>NaNs: —</span>
-<span class='pill' id='dewdelta'>Dew Δ: —</span>
+<span class='pill' id='pump'>Pump: —</span>
 <span class='pill muted' id='net'>Update: —</span>
   <span class="pill">Charts: <span id="chartFile">Today ⟳</span></span>
   <a class="pill" id="todayBtn" href="#" onclick="setSelectedLog(null); return false;">←  Today</a>
@@ -54,15 +43,6 @@ window.configReady = (async function(){
     const tEl = document.querySelector('.top .title');
     if (tEl) tEl.textContent = full;
 
-    // hide controls if not present
-    if (cfg.hasFan === false) {
-      const el = document.getElementById('fan');
-      if (el) el.remove();
-    }
-    if (cfg.hasDehumidifier === false) {
-      const el = document.getElementById('dehum');
-      if (el) el.remove();
-    }
 
 	// Hardware flags
     window.hw.hasFan = (cfg.hasFan !== false);
@@ -100,15 +80,13 @@ function csvPathFromStatusTime(isoLike){
 
     const $=id=>document.getElementById(id);
     function set(id,t){const e=$(id); if(e) e.textContent=t;}
-    function setState(id, label, isOn, isForced){
+    function setState(id, label, isOn){
     const el = $(id);
     if(!el) return;
     el.classList.remove('on','off');
     el.classList.add(isOn ? 'on' : 'off');
-	if(isForced) el.classList.add('forced');
 
-	  el.innerHTML = label + ': ' + (isOn ? 'ON' : 'OFF')
-				   + (isForced ? " <span class='badge badgeForced'>FORCED</span>" : "");
+	  el.innerHTML = label + ': ' + (isOn ? 'ON' : 'OFF');
     }
     let okCount=0;
     async function tick(){
@@ -122,25 +100,9 @@ function csvPathFromStatusTime(isoLike){
 		if (resolveFirstStatus) { resolveFirstStatus(j); resolveFirstStatus = null; }
 
         set('time', j.time);
-        set('in_v',  j.in.t.toFixed(1)+'°C\u00A0'+Math.round(j.in.h)+'%');
-        set('in_dew','Dew point '+j.in.dew.toFixed(1)+'°C');
-		if (j.out.t !== null) {
-			set('out_v', j.out.t.toFixed(1)+'°C\u00A0'+Math.round(j.out.h)+'%');
-			set('out_dew','Dew point '+j.out.dew.toFixed(1)+'°C');
-		} else {
-		  const el = document.getElementById('outdoor');
-		  if (el) el.remove();
-		}
-        setState('fan', 'Fan', j.fan, j.forceFan);
-        setState('dehum', 'Dehumidifier', j.dehum, j.forceDehum);
-	    setVisible('heater', !!j.extHeaterOnOrCooldown);
-        set('nan','NaNs: '+j.nanCount);
-		if (j.dewDelta !== null) {
-			set('dewdelta','Dew Δ: '+j.dewDelta.toFixed(1)+'°C');
-		} else {
-		  const el = document.getElementById('dewdelta');
-		  if (el) el.remove();
-		}
+        set('depth',  j.depth.toFixed(3)+'m');
+
+        setState('pump', 'Pump', j.pump);
         okCount++;
         set('net','Update: '+(Date.now()-t0)+' ms');
 
