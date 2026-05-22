@@ -790,15 +790,10 @@ int counter_matrix = 0;
 
 int part = 0;
 bool show_ip = true;
-bool on_fan = false;
-bool on_dehumidifier = false;
 unsigned long wifi_begin_time = 0;
 unsigned long wifi_timeout_time = 0;
 bool server_running = false;
 
-bool last_on_fan = false; // write to SD whenever values change
-bool last_on_dehumidifier = false;
-float last_humidity = NAN;
 
 #define CHART_X_MIN 19
 #define CHART_LEN 80
@@ -2379,9 +2374,9 @@ static bool ntfyPublishWithClient(Client &client, const ParsedNtfyServer &server
   client.println("Content-Type: text/plain; charset=utf-8");
   client.print("Title: ");
   client.print(cfg.description);
-  client.println(" humidity alert");
+  client.println(" well alert");
   client.println("Priority: high");
-  client.println("Tags: warning,droplet");
+  client.println("Tags: warning,well");
   client.print("Content-Length: ");
   client.println(contentLength);
   client.println("Connection: close");
@@ -2466,8 +2461,6 @@ static void maybeSendNtfyPumpOnAlert() {
 long lastPrint = 0;
 
 void loop() {
-
-  Serial.println("loop");
 
   Watchdog.poll();
   Watchdog.debug(10);
@@ -2554,8 +2547,7 @@ void loop() {
       // Need time set up via NTP
       long delta = millis() - next_write_to_sd;
       if (delta >= 0
-          || pump_on != last_pump_on
-          || on_dehumidifier != last_on_dehumidifier) {
+          || pump_on != last_pump_on) {
 
         last_pump_on = pump_on;
 
