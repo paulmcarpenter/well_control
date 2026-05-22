@@ -18,6 +18,7 @@
 #include "UnoR4Watchdog.h"
 
 #define ALLOW_DELETE_VIA_WEB     // POST /delete?file will delete from SD
+// #define USE_WATCHDOG
 
 UnoR4Watchdog Watchdog;
 
@@ -564,7 +565,6 @@ pinMode(PUMP_PIN, INPUT);
   next_update_chart = millis();
   next_update_rtc_time = 0; // need to set it first
 
-
     lightMeter.begin();
     lux = lightMeter.readLightLevel();
     if (lux == -2) {
@@ -615,6 +615,7 @@ while (1) {
 
     init_chart();
 
+#ifdef USE_WATCHDOG
   bool swrf   = R_SYSTEM->RSTSR1_b.SWRF;    // Software reset (watchdog)
   bool wdtrf  = R_SYSTEM->RSTSR1_b.WDTRF;
   bool iwdtrf = R_SYSTEM->RSTSR1_b.IWDTRF;
@@ -664,6 +665,7 @@ while (1) {
       delay(1000);
     }
     #endif
+#endif
 
   next_measurement_time = millis() + SUPPLY_24V_TIME_MS + MEASUREMENT_TIME_MS;
 }
