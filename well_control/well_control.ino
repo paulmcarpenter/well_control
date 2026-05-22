@@ -40,6 +40,8 @@ static float lux = -1;
 bool pump_on = false;
 bool last_pump_on = false;
 float water_depth = 0.0;
+float min_water_depth = 100.0;
+float max_water_depth = -100.0;
 long pump_on_time = 0;
 
 long next_write_to_sd = 0;
@@ -1002,10 +1004,14 @@ static void update_main_screen()
     sprintf(buf, "%.3f m", water_depth);
     u8g2.drawStr(12,23,buf);
 
-    draw_chart(27, 53);
+    u8g2.setFont(u8g2_font_tiny5_tr);
+    sprintf(buf, "min: %.3f m  max: %.3f m", min_water_depth, max_water_depth);
+    u8g2.drawStr(12,30,buf);
+
+    draw_chart(33, 53);
 
 #ifdef WIFI
-    u8g2.setFont(u8g2_font_5x7_tf);
+    u8g2.setFont(u8g2_font_tiny5_tr);
     IPAddress ip = WiFi.localIP();
     sprintf(buf, "IP: %d.%d.%d.%d", ip[0], ip[1], ip[2], ip[3]);
     u8g2.drawStr(12,63, buf);
@@ -2516,6 +2522,8 @@ void loop() {
       float voltage = raw_avg * ADC_REF_V / ADC_MAX;
       float current_mA = voltage / SHUNT_OHMS * 1000.0;
       water_depth =  (current_mA - SENSOR_MIN_MA) * DEPTH_MAX_M / (SENSOR_MAX_MA - SENSOR_MIN_MA);
+      min_water_depth = min(water_depth, min_water_depth);
+      max_water_depth = max(water_depth, max_water_depth);
 
       next_measurement_time = 0;
       sum_adc_values = 0;
