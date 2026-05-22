@@ -570,6 +570,11 @@ pinMode(PUMP_PIN, INPUT);
     if (lux == -2) {
       error("BHT1750 light meter not found");
     }
+
+
+
+  // Test for well
+#if 0
 while (1) {
 
 #if 0
@@ -612,6 +617,7 @@ while (1) {
       u8g2.sendBuffer();
     }
   }
+#endif
 
     init_chart();
 
@@ -977,7 +983,7 @@ static void update_icons(int include_menu)
 
 
   if (pump_on) {
-      int frame = 0; // for now
+      int frame = (millis() & 512) ? 1 : 0; // for now
       u8g2.drawBitmap(110, 2, 2, 16, frame ? icon_pump_on_16x16_B : icon_pump_on_16x16_A);
   }
 
@@ -996,7 +1002,7 @@ static void wifi_loading_screen()
 static void update_main_screen()
 {
     u8g2.clearBuffer();
-    u8g2.setFont(u8g2_font_inb16_mf); // u8g2_font_helvB14_tf);
+    u8g2.setFont(u8g2_font_helvB14_tf); // u8g2_font_helvB14_tf);
     char buf[20];
     sprintf(buf, "%.3f m", water_depth);
     u8g2.drawStr(12,23,buf);
@@ -1009,7 +1015,6 @@ static void update_main_screen()
     sprintf(buf, "IP: %d.%d.%d.%d", ip[0], ip[1], ip[2], ip[3]);
     u8g2.drawStr(12,63, buf);
 #endif
-
 
     // u8g2.drawFrame(0,16,128,48);
     update_icons(1 /* include_menu*/);
@@ -2460,6 +2465,8 @@ long lastPrint = 0;
 
 void loop() {
 
+  Serial.println("loop");
+
   Watchdog.poll();
   Watchdog.debug(10);
 
@@ -2557,7 +2564,7 @@ void loop() {
 
     // Update the on-display chart
     if (do_update_chart) {
-      // update_chart(temp, humidity);
+      update_chart(water_depth);
       change_screen_state = 1;
     }
 
