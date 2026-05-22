@@ -74,7 +74,6 @@ const int SENSOR_ADC_PIN = A0;
 
 // Your current-sense resistor
 const float SHUNT_OHMS = 220.0;
-
 // Sensor scaling
 const float SENSOR_MIN_MA = 4.0;
 const float SENSOR_MAX_MA = 20.0;
@@ -548,7 +547,6 @@ void setup() {
     // Use higher resolution than the Arduino default.
   analogReadResolution(ADC_BITS);
 
-  
 pinMode(PUMP_PIN, INPUT);
 
 #ifdef WIFI
@@ -587,8 +585,9 @@ while (1) {
     }
     #endif
 
+
       lux = lightMeter.readLightLevel();
-      Serial.print("lux =");
+      Serial.print("LUX =");
       Serial.println(lux);
     digitalWrite(SENSOR_ENABLE_PIN, LOW); // sensor power on
     for (int i=0; i < 20; i++) {
@@ -600,6 +599,13 @@ while (1) {
       char buf[20];
       sprintf(buf, "%.3f m", water_depth);
       u8g2.drawStr(12,43,buf);
+
+      u8g2.setFont(u8g2_font_5x7_tf);
+      pump_on = !digitalRead(PUMP_PIN);
+      lux = lightMeter.readLightLevel();
+      sprintf(buf, "PUMP %s LUX %f", pump_on ? "ON" : "OFF", lux);
+      u8g2.drawStr(12,60,buf);
+
       u8g2.sendBuffer();
     }
   }
