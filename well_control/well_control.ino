@@ -577,54 +577,6 @@ pinMode(PUMP_PIN, INPUT);
       error("BHT1750 light meter not found");
     }
 
-
-
-  // Test for well
-#if 0
-while (1) {
-
-#if 0
-    digitalWrite(SENSOR_ENABLE_PIN, HIGH); // sensor power off
-
-    for (int i=0; i < 20; i++) {
-      water_depth = get_water_depth();
-      u8g2.clearBuffer(); 
-      u8g2.setFont(u8g2_font_5x7_tf);
-      u8g2.drawStr(0,10, "Power off");
-      u8g2.setFont(u8g2_font_helvB14_tf);
-      char buf[20];
-      sprintf(buf, "%.3f m", water_depth);
-      u8g2.drawStr(12,43,buf);
-      u8g2.sendBuffer();
-    }
-    #endif
-
-
-      lux = lightMeter.readLightLevel();
-      Serial.print("LUX =");
-      Serial.println(lux);
-    digitalWrite(SENSOR_ENABLE_PIN, LOW); // sensor power on
-    for (int i=0; i < 20; i++) {
-      water_depth = get_water_depth();
-      u8g2.clearBuffer(); 
-      u8g2.setFont(u8g2_font_5x7_tf);
-      u8g2.drawStr(0,10, "Power on");
-      u8g2.setFont(u8g2_font_helvB14_tf);
-      char buf[20];
-      sprintf(buf, "%.3f m", water_depth);
-      u8g2.drawStr(12,43,buf);
-
-      u8g2.setFont(u8g2_font_5x7_tf);
-      pump_on = !digitalRead(PUMP_PIN);
-      lux = lightMeter.readLightLevel();
-      sprintf(buf, "PUMP %s LUX %f", pump_on ? "ON" : "OFF", lux);
-      u8g2.drawStr(12,60,buf);
-
-      u8g2.sendBuffer();
-    }
-  }
-#endif
-
     init_chart();
 
 #ifdef USE_WATCHDOG
