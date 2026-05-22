@@ -94,8 +94,10 @@ const float ADC_OVERVOLTAGE_LIMIT = 4.5;
 
 const int SUPPLY_24V_TIME_MS = 1000;   // Time for 24V supply to stabilise before taking a measurement
 const int MEASUREMENT_TIME_MS = 500;   // Time over which to take a measurement
+const int MEASUREMENT_SLACK_MS = 1000; // Time to ensure we get at least one measurement 
 long sum_adc_values = 0;
 int num_adc_values = 0;
+long measurement_start_time = 0;
 bool supply_24v_on = false;
 long supply_24v_on_time = 0;
 long next_measurement_time = 0;
@@ -677,7 +679,7 @@ while (1) {
     #endif
 #endif
 
-  next_measurement_time = millis() + SUPPLY_24V_TIME_MS + MEASUREMENT_TIME_MS;
+  next_measurement_time = millis() + SUPPLY_24V_TIME_MS + MEASUREMENT_SLACK_MS + MEASUREMENT_TIME_MS;
 }
 
 #if 0
@@ -2491,12 +2493,24 @@ void loop() {
   }
   Watchdog.debug(12);
 
+  bool pump_was_on = pump_on;
   pump_on = !digitalRead(PUMP_PIN);
   if (!pump_on) {
     pump_on_time = 0;
   } else if (pump_on_time == 0) {
     pump_on_time = millis();
   }
+
+  if (pump_on != pump_was_on) {
+    long delta = next_write_to_sd - millis();
+    long new_delta = pump_on ? cfg.loggingIntervalWithPump : cfg.loggingInterval;
+    if (new_delta < delta) {
+      next_write_to_sd = millis() + delta;
+    }
+  }
+
+
+
 
   // When is the next measurement?
   long delta_sd = next_write_to_sd - millis();
@@ -2511,7 +2525,7 @@ void loop() {
 
 
   // Turn off power if it makes sense
-  long delta_off = millis() + 2 * SUPPLY_24V_TIME_MS + MEASUREMENT_TIME_MS - next_measurement_time;
+  long delta_off = millis() + 2 * SUPPLY_24V_TIME_MS + MEASUREMENT_SLACK_MS + MEASUREMENT_TIME_MS - next_measurement_time;
   if (!next_measurement_time ||
       (delta_off < 0)) {
     if (supply_24v_on) {
@@ -2523,7 +2537,7 @@ void loop() {
 
   if (next_measurement_time) {
 
-    long delta = millis() + SUPPLY_24V_TIME_MS + MEASUREMENT_TIME_MS - next_measurement_time;
+    long delta = millis() + SUPPLY_24V_TIME_MS + MEASUREMENT_SLACK_MS + MEASUREMENT_TIME_MS - next_measurement_time;
     // Serial.print("Time since power on: ");
     //Serial.println(delta);
 
@@ -2547,25 +2561,35 @@ void loop() {
           supply_24v_on = false;
       }
 
-      if (millis() - supply_24v_on_time > SUPPLY_24V_TIME_MS) { 
-          // Supply is on and stabilized
-          if ((millis() - next_measurement_time) < 0) {
-            sum_adc_values += raw;
-            num_adc_values ++;
+      long delta = millis() - supply_24v_on_time;
+      if (delta> SUPPLY_24V_TIME_MS) {
+
+          if (measurement_start_time == 0) {
+            measurement_start_time = millis();
+            sum_adc_values = 0;
+            num_adc_values = 0;
           }
+  
+          // Supply is on and stabilized
+          sum_adc_values += raw;
+          num_adc_values ++;
       }
     }
 
-    if ((millis() - next_measurement_time) > 0) {
+    delta = millis() - measurement_start_time;
+    if (delta >= MEASUREMENT_TIME_MS) {
+
       float raw_avg = num_adc_values > 0 ? sum_adc_values / num_adc_values : 0;
       float voltage = raw_avg * ADC_REF_V / ADC_MAX;
       float current_mA = voltage / SHUNT_OHMS * 1000.0;
       water_depth =  (current_mA - SENSOR_MIN_MA) * DEPTH_MAX_M / (SENSOR_MAX_MA - SENSOR_MIN_MA);
+      Serial.print("depth: ");
+      Serial.print(water_depth);
+      Serial.print(" num_adc_values: ");
+      Serial.println(num_adc_values);
       min_water_depth = min(water_depth, min_water_depth);
       max_water_depth = max(water_depth, max_water_depth);
-
-      sum_adc_values = 0;
-      num_adc_values = 0;
+      measurement_start_time = 0;
     }
   }
 
@@ -2577,7 +2601,7 @@ void loop() {
   long delta = millis() - next_update_chart;
   if (delta >= 0) {
     do_update_chart = 1;
-    int interval = 10 * 1000; // 24 * 60 * 60 * 1000 / CHART_LEN;
+    int interval = 24 * 60 * 60 * 1000; // 24 * 60 * 60 * 1000 / CHART_LEN;
     next_update_chart = millis() + interval;
   } 
 
@@ -2592,7 +2616,8 @@ void loop() {
         last_pump_on = pump_on;
 
         write_to_sd();
-        next_write_to_sd = millis() + cfg.loggingInterval * 60 * 1000;
+        int loggingInterval = pump_on ? cfg.loggingIntervalWithPump : cfg.loggingInterval;
+        next_write_to_sd = millis() + loggingInterval * 60 * 1000;
       }
     }
 
