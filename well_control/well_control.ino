@@ -38,7 +38,6 @@ static float lux = -1;
 
 // Well state
 bool pump_on = false;
-bool last_pump_on = false;
 float water_depth = 0.0;
 float min_water_depth = 100.0;
 float max_water_depth = -100.0;
@@ -2516,10 +2515,11 @@ void loop() {
   }
 
   if (pump_on != pump_was_on) {
+    // Note: Write to SD when pump switched on/off is delayed to get an up-to-date measurement
     long delta = next_write_to_sd - millis();
-    long new_delta = pump_on ? cfg.loggingIntervalWithPump : cfg.loggingInterval;
+    long new_delta = SUPPLY_24V_TIME_MS + MEASUREMENT_SLACK_MS + MEASUREMENT_TIME_MS;
     if (new_delta < delta) {
-      next_write_to_sd = millis() + delta;
+      next_write_to_sd = millis() + new_delta;
     }
   }
 
@@ -2609,12 +2609,12 @@ void loop() {
       float voltage = raw_avg * ADC_REF_V / ADC_MAX;
       float current_mA = voltage / SHUNT_OHMS * 1000.0;
       water_depth =  (current_mA - SENSOR_MIN_MA) * DEPTH_MAX_M / (SENSOR_MAX_MA - SENSOR_MIN_MA);
-      Serial.print("depth: ");
-      Serial.print(water_depth);
-      Serial.print(" num_adc_values: ");
-      Serial.print(num_adc_values);
-      Serial.print(" voltage: ");
-      Serial.println(voltage);
+      // Serial.print("depth: ");
+      // Serial.print(water_depth);
+      // Serial.print(" num_adc_values: ");
+      // Serial.print(num_adc_values);
+      // Serial.print(" voltage: ");
+      // Serial.println(voltage);
       min_water_depth = min(water_depth, min_water_depth);
       max_water_depth = max(water_depth, max_water_depth);
       measurement_start_time = 0;
@@ -2638,11 +2638,7 @@ void loop() {
     if (setRTC) {
       // Need time set up via NTP
       long delta = millis() - next_write_to_sd;
-      if (delta >= 0
-          || pump_on != last_pump_on) {
-
-        last_pump_on = pump_on;
-
+      if (delta >= 0) { // Note: Write to SD when pump switched on/off is delayed to get an up-to-date measurement
         write_to_sd();
         int loggingInterval = pump_on ? cfg.loggingIntervalWithPump : cfg.loggingInterval;
         next_write_to_sd = millis() + loggingInterval * 60 * 1000;
