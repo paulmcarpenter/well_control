@@ -102,6 +102,7 @@ bool supply_24v_on = false;
 long supply_24v_on_time = 0;
 long next_measurement_time = 0;
 long last_web_busy = 0;
+bool overvoltage_hit = false;
 
 
 
@@ -1004,15 +1005,20 @@ static void update_main_screen()
 {
     u8g2.clearBuffer();
     u8g2.setFont(u8g2_font_helvB14_tf); // u8g2_font_helvB14_tf);
+
     char buf[20];
-    sprintf(buf, "%.3f m", water_depth);
-    u8g2.drawStr(12,23,buf);
+    if (overvoltage_hit) {
+      u8g2.drawStr(12,40, "Overvoltage");
+    } else {
+      sprintf(buf, "%.3f m", water_depth);
+      u8g2.drawStr(12,23,buf);
 
-    u8g2.setFont(u8g2_font_tiny5_tr);
-    sprintf(buf, "min: %.3f m  max: %.3f m", min_water_depth, max_water_depth);
-    u8g2.drawStr(12,30,buf);
+      u8g2.setFont(u8g2_font_tiny5_tr);
+      sprintf(buf, "min: %.3f m  max: %.3f m", min_water_depth, max_water_depth);
+      u8g2.drawStr(12,30,buf);
 
-    draw_chart(33, 53);
+      draw_chart(33, 53);
+    }
 
 #ifdef WIFI
     u8g2.setFont(u8g2_font_tiny5_tr);
@@ -2365,13 +2371,8 @@ static bool parseNtfyServer(const char *server, struct ParsedNtfyServer &parsed)
   return true;
 }
 
-static bool ntfyPublishWithClient(Client &client, const ParsedNtfyServer &server) {
+static bool ntfyPublishWithClient(Client &client, const ParsedNtfyServer &server, const char *body) {
   RTCTime now = getCorrectedRTCTime();
-  char body[256];
-  snprintf(body, sizeof(body),
-           "%s: Pump on time exceeded %d minutes.",
-           cfg.description[0] ? cfg.description : cfg.hostname,
-           cfg.ntfyPumpOnTime);
 
   const int contentLength = strlen(body);
   client.print("POST ");
@@ -2380,7 +2381,7 @@ static bool ntfyPublishWithClient(Client &client, const ParsedNtfyServer &server
   client.println(" HTTP/1.1");
   client.print("Host: ");
   client.println(server.host);
-  client.println("User-Agent: UNO-R4-Dehumidifier/1.0");
+  client.println("User-Agent: UNO-R4-WellControl/1.0");
   client.println("Content-Type: text/plain; charset=utf-8");
   client.print("Title: ");
   client.print(cfg.description);
@@ -2416,6 +2417,9 @@ int dayOfYearId(const RTCTime &t)
 }
 
 static bool ntfyCanSendToday() {
+  if (overvoltage_hit) {
+    return false;
+  }
   RTCTime now = getCorrectedRTCTime();
   return dayOfYearId(now) != ntfyLastSentYday;
 }
@@ -2423,9 +2427,10 @@ static bool ntfyCanSendToday() {
 static void resetNtfyDailyLimit() {
   ntfyLastSentYday = -1;
   ntfyTimeOnLatched = false;
+  overvoltage_hit = false;
 }
 
-static bool ntfyPublishAlert() {
+static bool ntfyPublishAlert(const char *body) {
   if (cfg.ntfyTopic[0] == 0) return false;
 
   ParsedNtfyServer server;
@@ -2441,7 +2446,7 @@ static bool ntfyPublishAlert() {
       Serial.println("ntfy: TLS connect failed");
       return false;
     }
-    return ntfyPublishWithClient(ssl, server);
+    return ntfyPublishWithClient(ssl, server, body);
   }
 
   WiFiClient plain;
@@ -2450,7 +2455,7 @@ static bool ntfyPublishAlert() {
     Serial.println("ntfy: connect failed");
     return false;
   }
-  return ntfyPublishWithClient(plain, server);
+  return ntfyPublishWithClient(plain, server, body);
 }
 
 static void maybeSendNtfyPumpOnAlert() {
@@ -2462,7 +2467,12 @@ static void maybeSendNtfyPumpOnAlert() {
       return;
   }
 
-  if (ntfyPublishAlert()) {
+  char body[256];
+  snprintf(body, sizeof(body),
+           "%s: Pump on time exceeded %d minutes.",
+           cfg.description[0] ? cfg.description : cfg.hostname,
+           cfg.ntfyPumpOnTime);
+  if (ntfyPublishAlert(body)) {
     ntfyTimeOnLatched = true;
     ntfyLastSentYday = dayOfYearId(getCorrectedRTCTime());
   }
@@ -2542,7 +2552,7 @@ void loop() {
     //Serial.println(delta);
 
     if (delta > 0) {
-      if (!supply_24v_on) {
+      if (!supply_24v_on && !overvoltage_hit) {
         Serial.println("Turn on power");
         digitalWrite(SENSOR_ENABLE_PIN, LOW); // sensor power on
         supply_24v_on = true;
@@ -2557,8 +2567,20 @@ void loop() {
       float instant_voltage = raw * ADC_REF_V / ADC_MAX;
       if (instant_voltage > ADC_OVERVOLTAGE_LIMIT) {
           digitalWrite(SENSOR_ENABLE_PIN, HIGH); // sensor power off
-          error("Overvoltage");
+          Serial.println("Overvoltage");
           supply_24v_on = false;
+          overvoltage_hit = true;
+          water_depth = NAN;
+          char body[256];
+          snprintf(body, sizeof(body),
+                  "%s: Overvoltage %.2fV > %.2fV",
+                  cfg.description[0] ? cfg.description : cfg.hostname,
+                  instant_voltage,
+                  ADC_OVERVOLTAGE_LIMIT);
+          if (ntfyPublishAlert(body)) {
+            ntfyTimeOnLatched = true;
+            ntfyLastSentYday = dayOfYearId(getCorrectedRTCTime());
+  }
       }
 
       long delta = millis() - supply_24v_on_time;
@@ -2586,7 +2608,9 @@ void loop() {
       Serial.print("depth: ");
       Serial.print(water_depth);
       Serial.print(" num_adc_values: ");
-      Serial.println(num_adc_values);
+      Serial.print(num_adc_values);
+      Serial.print(" voltage: ");
+      Serial.println(voltage);
       min_water_depth = min(water_depth, min_water_depth);
       max_water_depth = max(water_depth, max_water_depth);
       measurement_start_time = 0;
