@@ -44,6 +44,7 @@ float max_water_depth = -100.0;
 long pump_on_time = 0;
 
 long next_write_to_sd = 0;
+long next_write_to_sd_monthly = 0;
 long next_update_state = 0;
 long next_update_chart = 0;
 long next_update_rtc_time = 0;
@@ -576,6 +577,7 @@ pinMode(PUMP_PIN, INPUT);
 #endif
 
   next_write_to_sd = millis();
+  next_write_to_sd_monthly = millis();
   next_update_state = millis();
   next_update_chart = millis();
   next_update_rtc_time = 0; // need to set it first
@@ -879,7 +881,7 @@ static void write_boot_log(const char *desc)
     f.close();       
 }
 
-static void write_to_sd()
+static void write_to_sd(bool is_monthly)
 {
     RTCTime currentTime = getCorrectedRTCTime();
 
@@ -895,11 +897,21 @@ static void write_to_sd()
           Month2int(currentTime.getMonth())
           );
     SD.mkdir(filename);
-    sprintf(filename, "/%4d/%02d/%02d.CSV",
-          currentTime.getYear(),
-          Month2int(currentTime.getMonth()),
-          currentTime.getDayOfMonth()
-          );
+
+    if (is_monthly) {
+      // Daily CSV; e.g. /2026/05/23.CSV
+      sprintf(filename, "/%4d/%02d/%02d.CSV",
+            currentTime.getYear(),
+            Month2int(currentTime.getMonth()),
+            currentTime.getDayOfMonth()
+            );
+    } else {
+        // Monthly CSV; e.g. /2026/05/MONTH.CSV
+        sprintf(filename, "/%4d/%02d/MONTH.CSV",
+            currentTime.getYear(),
+            Month2int(currentTime.getMonth())
+            );    
+    }
 
     sprintf(buf, "%4d,%02d,%02d,%02d,%02d,%02d,%f,%d",
           currentTime.getYear(),
@@ -2174,12 +2186,15 @@ static bool handle_web_server()
 
       Watchdog.debug(124);
       int oldLoggingInterval = cfg.loggingInterval;
+      int oldLoggingIntervalMonthly = cfg.loggingIntervalMonthly;
       parseConfig(body);
 
       // Update time of next write to the SD. It's OK if it's in the past as
       // in this case it will be done at the next opportunity.
       uint32_t last_write_to_sd = millis() - oldLoggingInterval * 60 * 1000;
       next_write_to_sd = last_write_to_sd + cfg.loggingInterval * 60 * 1000;
+      uint32_t last_write_to_sd_monthly = millis() - oldLoggingIntervalMonthly * 60 * 1000;
+      next_write_to_sd_monthly = last_write_to_sd_monthly + cfg.loggingIntervalMonthly * 60 * 1000;
 
       redirect_to_home(client);
     }
@@ -2488,10 +2503,12 @@ void loop() {
 
   // When is the next measurement?
   long delta_sd = next_write_to_sd - millis();
+  long delta_sd_monthly = next_write_to_sd_monthly - millis();
   long delta_chart = next_update_chart - millis();
   if (delta_sd < 0) { delta_sd = 1000 * 1000; }
+  if (delta_sd_monthly < 0) { delta_sd_monthly = 1000 * 1000; }
   if (delta_chart < 0) { delta_chart = 1000 * 1000; }
-  next_measurement_time = millis() + min(delta_sd, delta_chart);
+  next_measurement_time = millis() + min(delta_sd, min(delta_chart, delta_sd_monthly));
 
   if (display_on || millis() - last_web_busy < 10 * 1000) {
     next_measurement_time = millis() + 1000;
@@ -2603,10 +2620,17 @@ void loop() {
       // Need time set up via NTP
       long delta = millis() - next_write_to_sd;
       if (delta >= 0) { // Note: Write to SD when pump switched on/off is delayed to get an up-to-date measurement
-        write_to_sd();
+        write_to_sd(/* is_monthly */ false);
         int loggingInterval = pump_on ? cfg.loggingIntervalWithPump : cfg.loggingInterval;
         next_write_to_sd = millis() + loggingInterval * 60 * 1000;
       }
+      delta = millis() - next_write_to_sd_monthly;
+      if (delta >= 0) { // Note: Write to SD when pump switched on/off is delayed to get an up-to-date measurement
+        write_to_sd(/* is_monthly */ true);
+        next_write_to_sd_monthly = millis() + cfg.loggingIntervalMonthly * 60 * 1000;
+      }
+
+
     }
 
     // Update the on-display chart
