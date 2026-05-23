@@ -553,6 +553,18 @@ pinMode(PUMP_PIN, INPUT);
     #endif
 #endif
 
+
+#if 1
+Serial.println("Reading INDEX.HTM");
+{
+    File f = SD.open("INDEX.HTM", FILE_WRITE);
+    char inbuf[4096];
+    f.readBytesUntil('\n', inbuf, sizeof(inbuf)-1);
+    f.close();    
+}
+Serial.println("DONE!");
+#endif
+
   next_measurement_time = millis() + SUPPLY_24V_TIME_MS + MEASUREMENT_SLACK_MS + MEASUREMENT_TIME_MS;
 
   if (cfg.setupModeTime > 0) {
