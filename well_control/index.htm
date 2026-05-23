@@ -294,7 +294,7 @@ function drawLegendRow(g, W, y, items){
   }
 }
 
-function drawLines(canvas, title, seriesList) {
+function drawLines(canvas, title, seriesList,isMonthly) {
   const g = canvas.getContext("2d");
   const W = canvas.width, H = canvas.height;
   // const pad = 35;
@@ -331,8 +331,14 @@ function drawLines(canvas, title, seriesList) {
 
   // x labels: show start/end as HH:MM
   function fmt(tmin) {
-    const h = Math.floor(tmin/60), m = tmin%60;
-    return String(h).padStart(2,'0')+":"+String(m).padStart(2,'0');
+	const d = Math.floor(tmin/60/24);
+	const t = tmin%(60*24);
+    const h = Math.floor(t/60), m = t%60;
+	if (isMonthly) {
+		return String(d) + " " + String(h).padStart(2,'0')+":"+String(m).padStart(2,'0');
+	} else {
+		return String(h).padStart(2,'0')+":"+String(m).padStart(2,'0');
+	}
   }
 
   drawLegendRow(g, W, padYtop-20, seriesList);
@@ -365,7 +371,7 @@ function computeOnPct(pts){
   };
 }
 
-function drawOnOff(canvas, title, pts) {
+function drawOnOff(canvas, title, pts, isMonthly) {
   // pts: {x, fan, dehum}
   const g = canvas.getContext("2d");
   const W = canvas.width, H = canvas.height;
@@ -412,8 +418,14 @@ function drawOnOff(canvas, title, pts) {
   g.fillText("PUMP", 15, fanY0+10+v);
 
   function fmt(tmin) {
-    const h = Math.floor(tmin/60), m = tmin%60;
-    return String(h).padStart(2,'0')+":"+String(m).padStart(2,'0');
+	const d = Math.floor(tmin/60/24);
+	const t = tmin%(60*24);
+    const h = Math.floor(t/60), m = t%60;
+	if (isMonthly) {
+		return String(d) + " " + String(h).padStart(2,'0')+":"+String(m).padStart(2,'0');
+	} else {
+		return String(h).padStart(2,'0')+":"+String(m).padStart(2,'0');
+	}
   }
 
   g.fillStyle = axisColor;
@@ -558,16 +570,16 @@ async function loadCharts() {
   const c3 = document.getElementById("c3");
   [ c0,c1,c2,c3 ].forEach(fitCanvasToCSS);
 
-  drawOnOff(c0, "PUMP ON/OFF (MONTHLY)", monthlyOnoff);
+  drawOnOff(c0, "PUMP ON/OFF (MONTHLY)", monthlyOnoff, true);
   drawLines(c1, "DEPTH (MONTHLY)", [
   {label:"Depth",  data:monthlyDepth,  color:"#4fc3f7"},   // blue
-]);
+], true);
 
-  drawOnOff(c2, "PUMP ON/OFF (DAILY)", dailyOnoff);
+  drawOnOff(c2, "PUMP ON/OFF (DAILY)", dailyOnoff, false);
 
   drawLines(c3, "DEPTH (DAILY)", [
   {label:"Depth",  data:dailyDepth,  color:"#4fc3f7"},   // blue
-]);
+], false);
 
 }
 
