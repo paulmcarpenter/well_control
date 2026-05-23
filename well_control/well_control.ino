@@ -127,6 +127,7 @@ struct Config {
   char ntfyServer[96];
   char ntfyTopic[64];
   int setupModeTime; // minutes with fast depth display
+  int loggingIntervalMonthly; // Minutes
 };
 
 typedef struct  {
@@ -141,21 +142,22 @@ typedef struct  {
 
 Config cfg;
 
-#define NUM_CONFIG_LABELS 7
+#define NUM_CONFIG_LABELS 8
 ConfigLabel configLabels[NUM_CONFIG_LABELS] = {
   { "Light threshold to turn on", "lightThresholdOn", "light_threshold_on", &cfg.lightThresholdOn, 0, 16383, false },
   { "Light threshold to turn off", "lightThresholdOff", "light_threshold_off", &cfg.lightThresholdOff, 0, 16383, false },
-  { "Interval to log to SD (minutes)", "loggingInterval", "logging_interval", &cfg.loggingInterval, 1, 60 * 24 * 10, false },
+  { "Interval to log to SD (minutes)", "loggingInterval", "logging_interval", &cfg.loggingInterval, 1, 24 * 60, false },
   { "Interval to log to SD (minutes) when pump is on", "loggingIntervalWithPump", "logging_interval_with_pump", &cfg.loggingIntervalWithPump, 1, 60, false },
   { "RTC scale adjustment (ppm)", "rtcScalePPM", "rtcscale_ppm", &cfg.rtcScalePPM, -1000000, 1000000, false },
   { "Pump on time (minutes) to raise ntfy alert", "ntfyPumpOnTime", "ntfy_pump_on_time", &cfg.ntfyPumpOnTime, 0, 120, false},
-  { "Setup mode time (minutes)", "setupModeTime", "setup_mode_time", &cfg.setupModeTime, 0, 10, false}
+  { "Setup mode time (minutes)", "setupModeTime", "setup_mode_time", &cfg.setupModeTime, 0, 10, false},
+  { "Interval for monthly log to SD (minutes)", "loggingIntervalMonthly", "logging_interval_monthly", &cfg.loggingIntervalMonthly, 1, 24 * 60, false }
 };
 
 uint32_t refRTC = 0;
 
 static constexpr uint32_t CFG_MAGIC = 0xdab11e5;
-static constexpr uint16_t CFG_VERSION = 1;
+static constexpr uint16_t CFG_VERSION = 2;
 static constexpr int EEPROM_CONFIG_ADDR = 0;
 
 
@@ -189,6 +191,7 @@ static inline void setDefaultConfig() {
   cfg.lightThresholdOff = 1;
   cfg.loggingInterval = 24 * 60; // minutes: once per day
   cfg.loggingIntervalWithPump = 5; // minutes
+  cfg.loggingIntervalMonthly = 2 * 60; // minutes
   cfg.rtcScalePPM = -32417;
   strncpy(cfg.description, "Arduino", sizeof(cfg.description)); cfg.description[sizeof(cfg.description)-1] = 0;
   strncpy(cfg.hostname, "Arduino", sizeof(cfg.hostname)); cfg.hostname[sizeof(cfg.hostname)-1] = 0;
@@ -200,6 +203,12 @@ static inline void setDefaultConfig() {
 
 static inline void loadConfig() {
   EEPROM.get(EEPROM_CONFIG_ADDR, cfg);
+
+  if (cfg.magic == CFG_MAGIC && cfg.version == 1) {
+    cfg.version = 2;
+    cfg.loggingIntervalMonthly = 2 * 60;
+    EEPROM.put(EEPROM_CONFIG_ADDR, cfg); // write defaults once
+  }
 
   if (cfg.magic != CFG_MAGIC || cfg.version != CFG_VERSION) {
     setDefaultConfig();
@@ -1091,6 +1100,7 @@ void show_config_json(WiFiClient &client) {
       ",\"lightThresholdOff\":%d"
       ",\"loggingInterval\":%d"
       ",\"loggingIntervalWithPump\":%d"
+      ",\"loggingIntervalMonthly\":%d"
       ",\"rtcScalePPM\":%d"
       ",\"ntfyPumpOnTime\":%d"
       ",\"setupModeTime\":%d}\r\n",
@@ -1100,6 +1110,7 @@ void show_config_json(WiFiClient &client) {
       cfg.lightThresholdOff,
       cfg.loggingInterval,
       cfg.loggingIntervalWithPump,
+      cfg.loggingIntervalMonthly,
       cfg.rtcScalePPM,
       cfg.ntfyPumpOnTime,
       cfg.setupModeTime,
@@ -1591,6 +1602,7 @@ auto row = [&](int idx) {
 
   row(2); // loggingInterval
   row(3); // loggingIntervalWithPump
+  row(7); // loggingIntervalMonthly
   row(6); // setupModeTime
   client.println("</div>");
 
@@ -1599,18 +1611,6 @@ auto row = [&](int idx) {
   row(0); // lightThresholdOn
   row(1); // lightThresholdOff
   client.println("</div>");
-
-ConfigLabel configLabels[NUM_CONFIG_LABELS] = {
-  { "Light threshold to turn on", "lightThresholdOn", "light_threshold_on", &cfg.lightThresholdOn, 0, 16383, false },
-  { "Light threshold to turn off", "lightThresholdOff", "light_threshold_off", &cfg.lightThresholdOff, 0, 16383, false },
-  { "Interval to log to SD (minutes)", "loggingInterval", "logging_interval", &cfg.loggingInterval, 1, 60 * 24 * 10, false },
-  { "Interval to log to SD (minutes) when pump is on", "loggingIntervalWithPump", "logging_interval_with_pump", &cfg.loggingIntervalWithPump, 1, 60, false },
-  { "RTC scale adjustment (ppm)", "rtcScalePPM", "rtcscale_ppm", &cfg.rtcScalePPM, -1000000, 1000000, false },
-  { "Pump on time (minutes) to raise ntfy alert", "ntfyPumpOnTime", "ntfy_pump_on_time", &cfg.ntfyPumpOnTime, 0, 120, false},
-  { "Setup mode time (minutes)", "setupModeTime", "setup_mode_time", &cfg.setupModeTime, 0, 10, false}
-};
-
-
   client.println("<div class='card' style='margin-top:14px'>"
                  "<div class='k'>Timekeeping</div>");
   row(4); // rtcScalePPM
