@@ -955,18 +955,26 @@ static void wifi_loading_screen()
 static void update_main_screen()
 {
     u8g2.clearBuffer();
-    u8g2.setFont(u8g2_font_helvB14_tf); // u8g2_font_helvB14_tf);
 
     char buf[20];
     if (overvoltage_hit) {
+      u8g2.setFont(u8g2_font_helvB14_tf); // u8g2_font_helvB14_tf);
       u8g2.drawStr(12,40, "Overvoltage");
     } else {
-      sprintf(buf, "%.3f m", water_depth);
-      u8g2.drawStr(12,23,buf);
+      if (isnan(water_depth)) {
+        u8g2.setFont(u8g2_font_helvB10_tf); // u8g2_font_helvB14_tf);
+        u8g2.drawStr(12,23, "Sensor not");
+        u8g2.drawStr(12,33, "connected");
+      } else {
+        u8g2.setFont(u8g2_font_helvB14_tf); // u8g2_font_helvB14_tf);
+        sprintf(buf, "%.3f m", water_depth);
+        u8g2.drawStr(12,23,buf);
+        u8g2.setFont(u8g2_font_tiny5_tr);
+        sprintf(buf, "min: %.3f m  max: %.3f m", min_water_depth, max_water_depth);
+        u8g2.drawStr(12,30,buf);
+      }
 
-      u8g2.setFont(u8g2_font_tiny5_tr);
-      sprintf(buf, "min: %.3f m  max: %.3f m", min_water_depth, max_water_depth);
-      u8g2.drawStr(12,30,buf);
+
 
       draw_chart(33, 53);
     }
@@ -2561,6 +2569,10 @@ void loop() {
       float voltage = raw_avg * ADC_REF_V / ADC_MAX;
       float current_mA = voltage / SHUNT_OHMS * 1000.0;
       water_depth =  (current_mA - SENSOR_MIN_MA) * DEPTH_MAX_M / (SENSOR_MAX_MA - SENSOR_MIN_MA);
+      if (water_depth < -1.00) {
+        water_depth = NAN;
+      }
+
       // Serial.print("depth: ");
       // Serial.print(water_depth);
       // Serial.print(" num_adc_values: ");
