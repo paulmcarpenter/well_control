@@ -54,6 +54,8 @@ int ntfyLastSentYday = -1;
 bool ntfyTimeOnLatched = false;
 
 bool display_on = true;
+bool in_setup_mode = false;
+long end_setup_time = 0;
 
 WiFiUDP udp;
 MDNS mdns(udp);
@@ -94,6 +96,7 @@ const float ADC_OVERVOLTAGE_LIMIT = 4.5;
 
 const int SUPPLY_24V_TIME_MS = 1000;   // Time for 24V supply to stabilise before taking a measurement
 const int MEASUREMENT_TIME_MS = 500;   // Time over which to take a measurement
+const int MEASUREMENT_TIME_MS_SETUP = 250;   // Time over which to take a measurement
 const int MEASUREMENT_SLACK_MS = 1000; // Time to ensure we get at least one measurement 
 long sum_adc_values = 0;
 int num_adc_values = 0;
@@ -551,6 +554,13 @@ pinMode(PUMP_PIN, INPUT);
 #endif
 
   next_measurement_time = millis() + SUPPLY_24V_TIME_MS + MEASUREMENT_SLACK_MS + MEASUREMENT_TIME_MS;
+
+  if (cfg.setupModeTime > 0) {
+    in_setup_mode = true;
+    end_setup_time = millis() + 1000 * 60 * cfg.setupModeTime;
+  } else {
+    in_setup_mode = false;
+  }
 }
 
 #if 0
@@ -867,10 +877,15 @@ static void update_icons()
     }
 #endif
 
-
   if (pump_on) {
       int frame = (millis() & 2048) ? 1 : 0; // for now
       u8g2.drawBitmap(110, 2, 2, 16, frame ? icon_pump_on_16x16_B : icon_pump_on_16x16_A);
+  }
+
+  if (in_setup_mode) {
+    u8g2.setFont(u8g2_font_tiny5_tr);
+    u8g2.drawStr(110, 35, "SET");
+    u8g2.drawStr(112, 41, "UP");
   }
 
 }
@@ -906,9 +921,6 @@ static void update_main_screen()
         sprintf(buf, "min: %.3f m  max: %.3f m", min_water_depth, max_water_depth);
         u8g2.drawStr(12,30,buf);
       }
-
-
-
       draw_chart(33, 53);
     }
 
@@ -1525,7 +1537,6 @@ auto row = [&](int idx) {
       client.write((const uint8_t*)b, (size_t)n);
   };
 
-
   client.println("<div class='card' style='margin-top:14px'>"
                  "<div class='k'>Timing</div>");
 
@@ -1959,7 +1970,9 @@ static bool handle_web_server()
         show_file(client, "index.htm");
       } else if (strncmp(filename, "config.json", 11) == 0) {
           Watchdog.debug(103);
+        Serial.println("Show config json");
         show_config_json(client);
+        Serial.println("Did config json");
       } else if (strncmp(filename, "status.json", 11) == 0) {
           Watchdog.debug(104);
         show_status_json(client);
@@ -2050,6 +2063,7 @@ static bool handle_web_server()
         Watchdog.debug(114);
         Serial.println("Show config");
         show_config(client);
+        Serial.println("Did config");
       } else {
         Watchdog.debug(115);
         Serial.print("Show file:");
@@ -2106,6 +2120,7 @@ static bool handle_web_server()
       Watchdog.debug(124);
       int oldLoggingInterval = cfg.loggingInterval;
       int oldLoggingIntervalMonthly = cfg.loggingIntervalMonthly;
+      int oldSetupModeTime = cfg.setupModeTime;
       parseConfig(body);
 
       // Update time of next write to the SD. It's OK if it's in the past as
@@ -2114,6 +2129,13 @@ static bool handle_web_server()
       next_write_to_sd = last_write_to_sd + cfg.loggingInterval * 60 * 1000;
       uint32_t last_write_to_sd_monthly = millis() - oldLoggingIntervalMonthly * 60 * 1000;
       next_write_to_sd_monthly = last_write_to_sd_monthly + cfg.loggingIntervalMonthly * 60 * 1000;
+
+      if (cfg.setupModeTime > oldSetupModeTime) {
+        // Go into setup mode automatically
+        in_setup_mode = true;
+        end_setup_time = millis() + cfg.setupModeTime * 60 * 1000;
+        next_update_chart = millis() + SUPPLY_24V_TIME_MS + MEASUREMENT_SLACK_MS + MEASUREMENT_TIME_MS;
+      }
 
       redirect_to_home(client);
     }
@@ -2499,7 +2521,8 @@ void loop() {
     }
 
     delta = millis() - measurement_start_time;
-    if (delta >= MEASUREMENT_TIME_MS) {
+    int actual_measurement_time = in_setup_mode ? MEASUREMENT_TIME_MS_SETUP : MEASUREMENT_TIME_MS;
+    if (delta >= actual_measurement_time) {
 
       float raw_avg = num_adc_values > 0 ? sum_adc_values / num_adc_values : 0;
       float voltage = raw_avg * ADC_REF_V / ADC_MAX;
@@ -2529,9 +2552,17 @@ void loop() {
   long delta = millis() - next_update_chart;
   if (delta >= 0) {
     do_update_chart = 1;
-    int interval = 24 * 60 * 60 * 1000; // 24 * 60 * 60 * 1000 / CHART_LEN;
+
+    int interval = in_setup_mode ? 250 : 24 * 60 * 60 * 1000 / CHART_LEN;
     next_update_chart = millis() + interval;
-  } 
+  }
+  if (in_setup_mode) {
+    long delta = millis() - end_setup_time;
+    if (delta > 0) {
+      in_setup_mode = false;
+      init_chart();
+    }
+  }
 
 
     // Write to SD
