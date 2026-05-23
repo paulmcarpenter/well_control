@@ -346,9 +346,9 @@ function drawLines(canvas, title, seriesList) {
 function computeOnPct(pts){
   // pts: [{x:tMin, fan:bool, dehum:bool}, ...] sorted by x (minutes)
   // Compute time-weighted duty cycle across the span.
-  if (!pts || pts.length < 2) return {fanPct:0, dehumPct:0};
+  if (!pts || pts.length < 2) return {pumpPct:0};
 
-  let fanOn = 0, dehumOn = 0, total = 0;
+  let pumpOn = 0, total = 0;
 
   for (let i = 0; i < pts.length - 1; i++){
     const a = pts[i], b = pts[i+1];
@@ -356,14 +356,12 @@ function computeOnPct(pts){
     if (!isFinite(dt) || dt <= 0) continue;
 
     total += dt;
-    if (a.fan)   fanOn   += dt;
-    if (a.dehum) dehumOn += dt;
+    if (a.pump)   pumpOn   += dt;
   }
 
-  if (total <= 0) return {fanPct:0, dehumPct:0};
+  if (total <= 0) return {pumpPct:0};
   return {
-    fanPct:   100 * fanOn / total,
-    dehumPct: 100 * dehumOn / total,
+    pumpPct:   100 * pumpOn / total,
   };
 }
 
@@ -397,41 +395,21 @@ function drawOnOff(canvas, title, pts) {
   const dehY0 = padYtop + laneH;
 
   // Draw as step-rects between sample times
-  let sawFan = window.hw.hasFan;
   let sawDehumidifier = window.hw.hasDehumidifier;
   for (let i=0; i<pts.length-1; i++) {
     const a=pts[i], b=pts[i+1];
     const x0=sx(a.x), x1=sx(b.x);
-	  if (a.fan) {
-		  if (window.hw.hasFan) {
-			  g.fillStyle = "#4caf50"; // green
-		  } else {
-			  g.fillStyle = "#555555"; // grey
-		  }
+	  if (a.pump) {
+		  g.fillStyle = "#4caf50"; // green
 		  g.fillRect(x0, fanY0 + 6,  Math.max(1,x1-x0), laneH-12);
-		  sawFan = true;
 	  }
-	  if (a.dehum) {
-		  if (window.hw.hasDehumidifier) {
-			  g.fillStyle = "#ff7043"; // orange/red
-		  } else {
-			  g.fillStyle = "#555555"; // grey
-		  }
-		  g.fillRect(x0, dehY0 + 6,  Math.max(1,x1-x0), laneH-12);
-		  sawDehumidifier = true;
-	}
   }
 
   // y labels (min/max)
   g.font = axisFont;
   g.fillStyle = axisColor;
   const v = (laneH-12)/2;
-  if (sawFan) {
-	  g.fillText("FAN", 30, fanY0+10+v);
-  }
-  if (sawDehumidifier) {
-	  g.fillText("DEH.", 30, dehY0+10+v);
-  }
+  g.fillText("PUMP", 15, fanY0+10+v);
 
   function fmt(tmin) {
     const h = Math.floor(tmin/60), m = tmin%60;
@@ -445,12 +423,7 @@ function drawOnOff(canvas, title, pts) {
 
   const pct = computeOnPct(pts);
   const legend = [];
-  if (sawFan) {
-    legend.push({label:`Fan ${pct.fanPct.toFixed(1)}%`, color:"#4caf50"});
-  }
-  if (sawDehumidifier) {
-    legend.push({label:`Dehum ${pct.dehumPct.toFixed(1)}%`, color:"#ff7043"});
-  }
+  legend.push({label:`Pump ${pct.pumpPct.toFixed(1)}%`, color:"#4caf50"});
 
   drawLegendRow(g, W, padYtop-20, legend);
 }
@@ -560,7 +533,7 @@ async function loadCharts() {
   const points = j.points; // [tMin, tIn, hIn, tOut, hOut, fan, dehum]
 
   // Build series
-  const onoff = points.map(p => ({ x:p[0], fan:!!p[5], dehum:!!p[6] }));
+  const onoff = points.map(p => ({ x:p[0], pump:!!p[2] }));
 
   const tIn  = points.map(p => ({ x:p[0], y:p[1] }));
   const tOut = points.map(p => ({ x:p[0], y:p[3] }));
@@ -577,18 +550,15 @@ async function loadCharts() {
   const c3 = document.getElementById("c3");
   [ c0,c1,c2,c3 ].forEach(fitCanvasToCSS);
 
-  drawOnOff(c0, "RELAYS ON/OFF", onoff);
-	drawLines(c1, "TEMPERATURE (°C)", [
+  drawOnOff(c0, "PUMP ON/OFF (MONTHLY)", onoff);
+  drawLines(c1, "DEPTH (MONTHLY)", [
   {label:"Inside",  data:tIn,  color:"#4fc3f7"},   // blue
   {label:"Outside", data:tOut, color:"#8d6e63"},   // brown
 ]);
 
-	drawLines(c2, "HUMIDITY (%)", [
-  {label:"Inside",  data:hIn,  color:"#4fc3f7"},
-  {label:"Outside", data:hOut, color:"#8d6e63"},
-]);
+  drawOnOff(c2, "PUMP ON/OFF (DAILY)", onoff);
 
-	drawLines(c3, "DEW POINT (°C)", [
+	drawLines(c3, "DEPTH (DAILY)", [
   {label:"Inside",  data:dIn,  color:"#4fc3f7"},
   {label:"Outside", data:dOut, color:"#8d6e63"},
 ]);
