@@ -115,7 +115,7 @@ function csvPathFromStatusTime(isoLike){
       }
     }
     tick();
-    setInterval(tick, 2000);
+    setInterval(tick, 10000);
 	const filesEl = () => document.getElementById('files');
 const cwdEl = () => document.getElementById('cwd');
 
@@ -343,10 +343,14 @@ function drawLines(canvas, title, seriesList,isMonthly) {
 
   drawLegendRow(g, W, padYtop-20, seriesList);
 
+  let rpad = 40;
+  if (isMonthly) {
+	rpad = 70;
+  }
   g.fillStyle = axisColor;
   g.font = axisFont;
   g.fillText(fmt(Math.round(xmin)), padXleft, H-10);
-  g.fillText(fmt(Math.round(xmax)), W-padXright-40, H-10);
+  g.fillText(fmt(Math.round(xmax)), W-padXright-rpad, H-10);
 }
 
 function computeOnPct(pts){
@@ -428,10 +432,15 @@ function drawOnOff(canvas, title, pts, isMonthly) {
 	}
   }
 
+  let rpad = 40;
+  if (isMonthly) {
+	rpad = 70;
+  }
+
   g.fillStyle = axisColor;
   g.font = axisFont;
   g.fillText(fmt(Math.round(xmin)), padXleft, H-10);
-  g.fillText(fmt(Math.round(xmax)), W-padXright-40, H-10);
+  g.fillText(fmt(Math.round(xmax)), W-padXright-rpad, H-10);
 
   const pct = computeOnPct(pts);
   const legend = [];
