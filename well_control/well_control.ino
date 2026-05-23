@@ -930,7 +930,11 @@ static void write_to_sd(bool is_monthly)
 
     f.println(buf);
     f.close();
-    Serial.print("Write to log: ");
+    Serial.print("Write to ");
+    if (is_monthly) {
+      Serial.print("monthly ");
+    }
+    Serial.print("log: ");
     Serial.println(buf);
 }
 
@@ -1835,10 +1839,9 @@ static void parseConfig(String line)
 
 
 
-static bool parseCsv13(const char* s,
+static bool parseCsv8(const char* s,
                        int &y,int &mo,int &da,int &hh,int &mm,int &ss,
-                       float &ti,float &hi,float &to,float &ho,
-                       int &fan,int &dehum,int &nan)
+                       float &wd, int &pu)
 {
   // Helper to skip a comma if present
   auto skipComma = [&](const char* &p) {
@@ -1857,16 +1860,14 @@ static bool parseCsv13(const char* s,
   ss  = (int)strtol(p, &endp, 10); if (endp==p) return false; p=endp; skipComma(p);
 
   // floats (use strtod; cast to float)
-  ti  = (float)strtod(p, &endp); if (endp==p) return false; p=endp; skipComma(p);
-  hi  = (float)strtod(p, &endp); if (endp==p) return false; p=endp; skipComma(p);
-  to  = (float)strtod(p, &endp); if (endp==p) return false; p=endp; skipComma(p);
-  ho  = (float)strtod(p, &endp); if (endp==p) return false; p=endp; skipComma(p);
-
+  wd  = (float)strtod(p, &endp); if (endp==p) return false; p=endp; skipComma(p);
   // ints
-  fan   = (int)strtol(p, &endp, 10); if (endp==p) return false; p=endp; skipComma(p);
-  dehum = (int)strtol(p, &endp, 10); if (endp==p) return false; p=endp; skipComma(p);
-  nan   = (int)strtol(p, &endp, 10); if (endp==p) return false;
+  pu   = (int)strtol(p, &endp, 10); if (endp==p) return false;
 
+  Serial.print("Log line: ");
+  Serial.print(wd);
+  Serial.print(" ");
+  Serial.println(pu);
   return true;
 }
 
@@ -1908,12 +1909,14 @@ static void show_series_json(WiFiClient &client, const char *pathCsv, int maxPoi
       inbuf[n-1] = 0;
 
     // parse using c-string
-    float ti2, hi2, to2, ho2;
-    int fan2, dehum2;
+    float wd;
+    int pu;
     // (use a small helper with sscanf on line.c_str())
-    int y,mo,da,hh,mm,ss,nan;
+    int y,mo,da,hh,mm,ss;
 
-    if (!parseCsv13(inbuf, y,mo,da,hh,mm,ss, ti2,hi2,to2,ho2, fan2,dehum2,nan)) {
+    if (!parseCsv8(inbuf, y,mo,da,hh,mm,ss, wd, pu)) {
+      Serial.print("Bad log line: ");
+      Serial.println(inbuf);
       continue;
     }
     //Serial.println("ok");
@@ -1950,11 +1953,8 @@ static void show_series_json(WiFiClient &client, const char *pathCsv, int maxPoi
     int tmin = hh*60 + mm;
     n = snprintf(p, m, "[%d,", tmin);
     p += n;  m -= n;
-    floatOrNullAndComma(ti2);
-    floatOrNullAndComma(hi2);
-    floatOrNullAndComma(to2);
-    floatOrNullAndComma(ho2);
-    n = snprintf(p, m, "%d,%d]", fan2, dehum2);
+    floatOrNullAndComma(wd);
+    n = snprintf(p, m, "%d]", pu);
     p += n;  m -= n;
 
     idx ++;
