@@ -707,8 +707,8 @@ unsigned long wifi_timeout_time = 0;
 bool server_running = false;
 
 
-#define CHART_X_MIN 19
-#define CHART_LEN 80
+#define CHART_X_MIN 15
+#define CHART_LEN 90
 
 float depth_chart[CHART_LEN];
 
@@ -782,9 +782,9 @@ static void draw_chart(int y_min, int y_max)
   char buf[10];
   u8g2.setFont(u8g2_font_4x6_tf);
   sprintf(buf, "%dm", max_depth);
-  u8g2.drawStr(CHART_X_MIN - 16,y_min+7-1, buf);
+  u8g2.drawStr(CHART_X_MIN - 13,y_min+7-1, buf);
   sprintf(buf, "%dm", min_depth);
-  u8g2.drawStr(CHART_X_MIN - 16,y_max, buf);
+  u8g2.drawStr(CHART_X_MIN - 13,y_max, buf);
 }
 
 
