@@ -504,37 +504,53 @@ function updateTodayButton(){
     btn.style.display = "";
 }
 
+function monthlyPathFromDailyPath(path){
+  // "/2026/05/23.CSV" -> "/2026/05/MONTH.CSV"
+  const m = path && path.match(/^\/(\d{4})\/(\d{2})\/\d{2}\.CSV$/i);
+  if (!m) return null;
+  return `/${m[1]}/${m[2]}/MONTH.CSV`;
+}
+
+async function fetchSeries(path, noStore){
+  const urlBase = `/series.json?path=${encodeURIComponent(path)}&max=500`;
+  const url = noStore ? (urlBase + `&ts=${Date.now()}`) : urlBase;
+
+  const r = await fetch(url, noStore ? {cache: "no-store"} : {});
+  if (!r.ok) throw new Error(r.status);
+
+  const j = await r.json();
+  return j.points || [];
+}
+
 async function loadCharts() {
 
   // Choose the file you want (you can automate this via list.json later)
   // const j0 = await firstStatusPromise;   // waits for first good status.json
-  let path;
+  let dailyPath;
 
   if (selectedLogPath) {
-    path = selectedLogPath;
+    dailyPath = selectedLogPath;
   } else {
     const j0 = await firstStatusPromise;              // waits for first good status.json
-    path = csvPathFromStatusTime(j0.time);            // "/YYYY/MM/DD.CSV"
+    dailyPath = csvPathFromStatusTime(j0.time);            // "/YYYY/MM/DD.CSV"
   }
-  currentChartPath = path;
-	updateFileHighlight();
 
-  // const cwd = (document.getElementById('cwd')?.textContent) || "/";
-  // loadDir(cwd);
+  const monthlyPath = monthlyPathFromDailyPath(dailyPath);
 
-  const urlBase = `/series.json?path=${encodeURIComponent(path)}&max=500`;
-  const isTodayMode = (selectedLogPath === null);
-  const url = isTodayMode ? (urlBase + `&ts=${Date.now()}`) : urlBase;
-  const r = await fetch(url, isTodayMode ? { cache:"no-store" } : {});
+  currentChartPath = dailyPath;
+  updateFileHighlight();
+
   await window.configReady;
+  const isTodayMode = (selectedLogPath === null);
 
-  if(!r.ok) throw new Error(r.status);
-  const j = await r.json();
-  const points = j.points; // [tMin, depth, pump]
+  const dailyPoints = await fetchSeries(dailyPath, isTodayMode);
+  const monthlyPoints = monthlyPath ? await fetchSeries(monthlyPath, true) : [];
 
   // Build series
-  const onoff = points.map(p => ({ x:p[0], pump:!!p[2] }));
-  const depth = points.map(p => ({ x:p[0], y:p[1] }));
+  const dailyOnoff = dailyPoints.map(p => ({ x:p[0], pump:!!p[2] }));
+  const dailyDepth = dailyPoints.map(p => ({ x:p[0], y:p[1] }));
+  const monthlyOnoff = monthlyPoints.map(p => ({ x:p[0], pump:!!p[2] }));
+  const monthlyDepth = monthlyPoints.map(p => ({ x:p[0], y:p[1] }));
 
   const c0 = document.getElementById("c0");
   const c1 = document.getElementById("c1");
@@ -542,15 +558,15 @@ async function loadCharts() {
   const c3 = document.getElementById("c3");
   [ c0,c1,c2,c3 ].forEach(fitCanvasToCSS);
 
-  drawOnOff(c0, "PUMP ON/OFF (MONTHLY)", onoff);
+  drawOnOff(c0, "PUMP ON/OFF (MONTHLY)", monthlyOnoff);
   drawLines(c1, "DEPTH (MONTHLY)", [
-  {label:"Depth",  data:depth,  color:"#4fc3f7"},   // blue
+  {label:"Depth",  data:monthlyDepth,  color:"#4fc3f7"},   // blue
 ]);
 
-  drawOnOff(c2, "PUMP ON/OFF (DAILY)", onoff);
+  drawOnOff(c2, "PUMP ON/OFF (DAILY)", dailyOnoff);
 
   drawLines(c3, "DEPTH (DAILY)", [
-  {label:"Depth",  data:depth,  color:"#4fc3f7"},   // blue
+  {label:"Depth",  data:dailyDepth,  color:"#4fc3f7"},   // blue
 ]);
 
 }
