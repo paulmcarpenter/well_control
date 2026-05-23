@@ -199,7 +199,7 @@ static inline void setDefaultConfig() {
   cfg.lightThresholdOff = 1;
   cfg.loggingInterval = 24 * 60; // minutes: once per day
   cfg.loggingIntervalWithPump = 5; // minutes
-  cfg.loggingIntervalMonthly = 2 * 60; // minutes
+  cfg.loggingIntervalMonthly = 15; // minutes
   cfg.rtcScalePPM = -32417;
   cfg.zeroOfs_mm = 0;
   cfg.scaleAdj_ppm = 0;
