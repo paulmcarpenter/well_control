@@ -132,6 +132,8 @@ struct Config {
   char ntfyTopic[64];
   int setupModeTime; // minutes with fast depth display
   int loggingIntervalMonthly; // Minutes
+  int zeroOfs_mm; // zero offset (millimeters)
+  int scaleAdj_ppm; // scale adjustment (parts per thousand)
 };
 
 typedef struct  {
@@ -146,7 +148,7 @@ typedef struct  {
 
 Config cfg;
 
-#define NUM_CONFIG_LABELS 8
+#define NUM_CONFIG_LABELS 10
 ConfigLabel configLabels[NUM_CONFIG_LABELS] = {
   { "Light threshold to turn on", "lightThresholdOn", "light_threshold_on", &cfg.lightThresholdOn, 0, 16383, false },
   { "Light threshold to turn off", "lightThresholdOff", "light_threshold_off", &cfg.lightThresholdOff, 0, 16383, false },
@@ -155,13 +157,15 @@ ConfigLabel configLabels[NUM_CONFIG_LABELS] = {
   { "RTC scale adjustment (ppm)", "rtcScalePPM", "rtcscale_ppm", &cfg.rtcScalePPM, -1000000, 1000000, false },
   { "Pump on time (minutes) to raise ntfy alert", "ntfyPumpOnTime", "ntfy_pump_on_time", &cfg.ntfyPumpOnTime, 0, 120, false},
   { "Setup mode time (minutes)", "setupModeTime", "setup_mode_time", &cfg.setupModeTime, 0, 10, false},
-  { "Interval for monthly log to SD (minutes)", "loggingIntervalMonthly", "logging_interval_monthly", &cfg.loggingIntervalMonthly, 1, 24 * 60, false }
+  { "Interval for monthly log to SD (minutes)", "loggingIntervalMonthly", "logging_interval_monthly", &cfg.loggingIntervalMonthly, 1, 24 * 60, false },
+  { "Zero offset (mm)", "zeroOfs_mm", "zero_ofs_mm", &cfg.zeroOfs_mm, -100, 100, false},
+  { "Scale adjustment (parts per thousand)", "scaleAdj_ppm", "scale_adj_ppm", &cfg.scaleAdj_ppm, -500, 500, false}
 };
 
 uint32_t refRTC = 0;
 
 static constexpr uint32_t CFG_MAGIC = 0xdab11e5;
-static constexpr uint16_t CFG_VERSION = 2;
+static constexpr uint16_t CFG_VERSION = 3;
 static constexpr int EEPROM_CONFIG_ADDR = 0;
 
 
@@ -197,6 +201,8 @@ static inline void setDefaultConfig() {
   cfg.loggingIntervalWithPump = 5; // minutes
   cfg.loggingIntervalMonthly = 2 * 60; // minutes
   cfg.rtcScalePPM = -32417;
+  cfg.zeroOfs_mm = 0;
+  cfg.scaleAdj_ppm = 0;
   strncpy(cfg.description, "Arduino", sizeof(cfg.description)); cfg.description[sizeof(cfg.description)-1] = 0;
   strncpy(cfg.hostname, "Arduino", sizeof(cfg.hostname)); cfg.hostname[sizeof(cfg.hostname)-1] = 0;
   cfg.ntfyPumpOnTime = 60; // minutes
@@ -211,6 +217,13 @@ static inline void loadConfig() {
   if (cfg.magic == CFG_MAGIC && cfg.version == 1) {
     cfg.version = 2;
     cfg.loggingIntervalMonthly = 2 * 60;
+    EEPROM.put(EEPROM_CONFIG_ADDR, cfg); // write defaults once
+  }
+
+  if (cfg.magic == CFG_MAGIC && cfg.version == 2) {
+    cfg.version = 3;
+    cfg.zeroOfs_mm = 0;
+    cfg.scaleAdj_ppm = 0;
     EEPROM.put(EEPROM_CONFIG_ADDR, cfg); // write defaults once
   }
 
@@ -1052,6 +1065,8 @@ void show_config_json(WiFiClient &client) {
       ",\"rtcScalePPM\":%d"
       ",\"ntfyPumpOnTime\":%d"
       ",\"setupModeTime\":%d"
+      ",\"zeroOfs_mm\":%d"
+      ",\"scaleAdj_ppm\":%d"
       ",\"ntfyServer\":\"%s\""
       ",\"ntfyTopic\":\"%s\""
       ",\"gitCommitId\":\"%08x\"\r\n"
@@ -1067,6 +1082,8 @@ void show_config_json(WiFiClient &client) {
       cfg.rtcScalePPM,
       cfg.ntfyPumpOnTime,
       cfg.setupModeTime,
+      cfg.zeroOfs_mm,
+      cfg.scaleAdj_ppm,
       ntfy_server_escaped,
       cfg.ntfyTopic,
       (int)GIT_COMMIT_ID,
@@ -1567,6 +1584,13 @@ auto row = [&](int idx) {
                  "<div class='k'>Timekeeping</div>");
   row(4); // rtcScalePPM
   client.println("</div>");
+
+  client.println("<div class='card' style='margin-top:14px'>"
+                 "<div class='k'>Callibration</div>");
+  row(8); // zeroOfs_mm
+  row(9); // scaleAdj_ppm
+  client.println("</div>");
+
 
   client.println("<div class='card' style='margin-top:14px'>"
                  "<div class='k'>Alerts</div>");
@@ -2540,6 +2564,11 @@ void loop() {
       float voltage = raw_avg * ADC_REF_V / ADC_MAX;
       float current_mA = voltage / SHUNT_OHMS * 1000.0;
       water_depth =  (current_mA - SENSOR_MIN_MA) * DEPTH_MAX_M / (SENSOR_MAX_MA - SENSOR_MIN_MA);
+
+      // Callibration
+      water_depth += cfg.zeroOfs_mm / 1000.0; // zero offset (millimeters)
+      water_depth *= 1.0 + cfg.scaleAdj_ppm / 1000.0; // scale adjustment (parts per thousand)
+
       if (water_depth < -1.00) {
         water_depth = NAN;
       }

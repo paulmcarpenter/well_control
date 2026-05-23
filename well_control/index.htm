@@ -32,7 +32,7 @@ window.configReady = (async function(){
     if(!r.ok) return;
     const cfg = await r.json();
 
-    const base = "Humidity Control";
+    const base = "Well Control";
     const desc = (cfg.description || "").trim();
     const full = desc ? (base + " — " + desc) : base;
 
