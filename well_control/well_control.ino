@@ -246,59 +246,7 @@ static void printConfig() {
 }
 
 
-static bool i2cBusRecover(uint32_t clockPulseDelayUs = 5) {
-  // Shut down I2C peripheral first
-  Wire.end();
 
-  // Release lines
-  pinMode(SDA, INPUT_PULLUP);
-  pinMode(SCL, INPUT_PULLUP);
-  delayMicroseconds(clockPulseDelayUs);
-
-  // If SCL is stuck low, we can't clock anything — bail out
-  if (digitalRead(SCL) == LOW) {
-    // Some device is holding SCL low (clock stretching gone wrong or hard fault)
-    return false;
-  }
-
-  // If SDA is stuck low, try to free it by clocking SCL
-  if (digitalRead(SDA) == LOW) {
-    // Pulse SCL up to 9 times to let a slave shift out remaining bits
-    for (int i = 0; i < 9; i++) {
-      // Drive SCL low
-      pinMode(SCL, OUTPUT);
-      digitalWrite(SCL, LOW);
-      delayMicroseconds(clockPulseDelayUs);
-
-      // Release SCL high
-      pinMode(SCL, INPUT_PULLUP);
-      delayMicroseconds(clockPulseDelayUs);
-
-      // If SDA released, stop pulsing early
-      if (digitalRead(SDA) == HIGH) break;
-    }
-  }
-
-  // Generate a STOP condition: SDA low -> SCL high -> SDA high
-  // (Only if we can control SDA)
-  pinMode(SDA, OUTPUT);
-  digitalWrite(SDA, LOW);
-  delayMicroseconds(clockPulseDelayUs);
-
-  pinMode(SCL, INPUT_PULLUP);  // ensure SCL high
-  delayMicroseconds(clockPulseDelayUs);
-
-  pinMode(SDA, INPUT_PULLUP);  // release SDA high (STOP)
-  delayMicroseconds(clockPulseDelayUs);
-
-  // Re-init Wire
-  Wire.begin();
-  Wire.setClock(50000);
-  Wire.setWireTimeout(5000);
-
-  // Confirm bus idle (both high)
-  return (digitalRead(SCL) == HIGH) && (digitalRead(SDA) == HIGH);
-}
 
 int timeZoneOffsetHours = 1;
 
@@ -453,46 +401,6 @@ void sh1106WriteByte(uint8_t i2cAddr, uint8_t page, uint8_t column, uint8_t valu
   Wire.endTransmission();
 }
 
-// Read one byte from SH1106 display RAM.
-// page:   0..7
-// column: 0..131
-//
-// Returns the byte stored at that page/column.
-uint8_t sh1106ReadByte(uint8_t i2cAddr, uint8_t page, uint8_t column) {
-  if (page > 7) page = 7;
-  if (column > 131) column = 131;
-
-  // SH1106 has 132 columns, often shifted by +2 for visible 128 columns
-  uint8_t col = column + 2;
-
-  // Set page and column address
-  Wire.beginTransmission(i2cAddr);
-  Wire.write(0x00);                    // command mode
-  Wire.write(0xB0 | page);             // page address
-  Wire.write(0x00 | (col & 0x0F));     // lower column nibble
-  Wire.write(0x10 | (col >> 4));       // upper column nibble
-  Wire.endTransmission();
-
-  // Switch to data read mode
-  Wire.beginTransmission(i2cAddr);
-  Wire.write(0x40);                    // data mode
-  Wire.endTransmission(false);         // repeated start
-
-  // First byte returned is usually a dummy byte
-  Wire.requestFrom((int)i2cAddr, 2);
-
-  uint8_t dummy = 0;
-  uint8_t value = 0;
-
-  if (Wire.available()) {
-    dummy = Wire.read();
-  }
-  if (Wire.available()) {
-    value = Wire.read();
-  }
-
-  return value;
-}
 
 
 float readAdcVoltage(int readTime_ms) {
@@ -938,7 +846,7 @@ static void write_to_sd(bool is_monthly)
     Serial.println(buf);
 }
 
-static void update_icons(int include_menu)
+static void update_icons()
 {
 #ifdef WIFI
     if (wifi_status == WL_CONNECTED) {
@@ -973,7 +881,7 @@ static void wifi_loading_screen()
    u8g2.setFont(u8g2_font_5x7_tf);
    u8g2.drawStr(1,32,"Connecting to Wifi...");
    u8g2.drawStr(1,41, SECRET_SSID); 
-   update_icons(0 /* include_menu*/);
+   update_icons();
    u8g2.sendBuffer();
 }
 
@@ -1012,7 +920,7 @@ static void update_main_screen()
 #endif
 
     // u8g2.drawFrame(0,16,128,48);
-    update_icons(1 /* include_menu*/);
+    update_icons();
     u8g2.sendBuffer();
 }
 
@@ -1119,7 +1027,12 @@ void show_config_json(WiFiClient &client) {
       ",\"loggingIntervalMonthly\":%d"
       ",\"rtcScalePPM\":%d"
       ",\"ntfyPumpOnTime\":%d"
-      ",\"setupModeTime\":%d}\r\n",
+      ",\"setupModeTime\":%d"
+      ",\"ntfyServer\":\"%s\""
+      ",\"ntfyTopic\":\"%s\""
+      ",\"gitCommitId\":\"%08x\"\r\n"
+      ",\"gitDirty\":%s"
+      ",\"wdtMaxDelta\":%d}\r\n",
       description_escaped,
       hostname_escaped,
       cfg.lightThresholdOn,

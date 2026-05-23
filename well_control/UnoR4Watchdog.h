@@ -203,8 +203,8 @@ private:
 
 
   void handleTimerTick() {
-    const uint32_t now = millis();
-    const uint32_t age = now - _lastPollMs;
+    // const uint32_t now = millis();
+    // const uint32_t age = now - _lastPollMs;
 
     if (_lastInterrupt) {
       int lastDelta = millis() - _lastInterrupt;
