@@ -1777,10 +1777,6 @@ static bool parseCsv8(const char* s,
   // ints
   pu   = (int)strtol(p, &endp, 10); if (endp==p) return false;
 
-  Serial.print("Log line: ");
-  Serial.print(wd);
-  Serial.print(" ");
-  Serial.println(pu);
   return true;
 }
 
@@ -1789,6 +1785,12 @@ static void show_series_json(WiFiClient &client, const char *pathCsv, int maxPoi
   char inbuf[256], outbuf[2048];
   File f = SD.open(pathCsv);
   if (!f) { send_404(client); return; }
+
+  bool is_monthly = strstr(pathCsv, "MONTH.CSV");
+  /*Serial.print("Series: ");
+  Serial.print(pathCsv);
+  Serial.print(" is_monthly ");
+  Serial.println(is_monthly);*/
 
   // Build output in outbuf
   char *p = outbuf;
@@ -1864,6 +1866,10 @@ static void show_series_json(WiFiClient &client, const char *pathCsv, int maxPoi
 
     // pack time as minutes since midnight (tiny) + values
     int tmin = hh*60 + mm;
+    if(is_monthly) {
+      tmin += da * 24 * 60;
+    }
+
     n = snprintf(p, m, "[%d,", tmin);
     p += n;  m -= n;
     floatOrNullAndComma(wd);
