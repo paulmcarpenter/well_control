@@ -2336,7 +2336,7 @@ static bool ntfyPublishWithClient(Client &client, const ParsedNtfyServer &server
   client.println("Content-Type: text/plain; charset=utf-8");
   client.print("Title: ");
   client.print(cfg.description);
-  client.println(" well alert");
+  client.println(" alert");
   client.println("Priority: high");
   client.println("Tags: warning,well");
   client.print("Content-Length: ");
