@@ -7,7 +7,7 @@ import os
 from datetime import date
 import json
 
-for hostname in ('bunker','shed', 'staircase', 'bathroom'):
+for hostname in ('well',):
     arduino_url = f'http://{hostname}.local'
     logpath = f'logs/{hostname}'
 
@@ -46,9 +46,10 @@ for hostname in ('bunker','shed', 'staircase', 'bathroom'):
                                yield result
 
     todays_file = date.today().strftime("/%Y/%m/%d.CSV")
+    todays_month_file = date.today().strftime("/%Y/%m/MONTH.CSV")
     print(f'todays_file = {todays_file}')
 
-    for csv in find_csvs(('20[0-9][0-9]', '[0-1][0-9]', '[0-3][0-9]\\.CSV'), ''):
+    for csv in find_csvs(('20[0-9][0-9]', '[0-1][0-9]', '.*\\.CSV'), ''):
         dirs, leafname = csv.rsplit('/',1)
         os.makedirs(f'{logpath}/{dirs}', exist_ok = True)
         print(f'Fetch {csv}')
@@ -57,7 +58,7 @@ for hostname in ('bunker','shed', 'staircase', 'bathroom'):
                 binary_file.write(response.read())
 
         # Mark that we have this file
-        if csv != todays_file:
+        if csv != todays_file and csv != todays_month_file:
             have.append(csv)
         _, year, month = dirs.rsplit('/')
         prev_year = '/' + str(int(year)-1)
