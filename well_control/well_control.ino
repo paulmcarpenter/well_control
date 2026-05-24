@@ -2154,15 +2154,16 @@ static bool handle_web_server()
     if (setConfig) {
 
       Watchdog.debug(124);
-      int oldLoggingInterval = cfg.loggingInterval;
+      int oldLoggingInterval = pump_on ? cfg.loggingIntervalWithPump : cfg.loggingInterval;
       int oldLoggingIntervalMonthly = cfg.loggingIntervalMonthly;
       int oldSetupModeTime = cfg.setupModeTime;
       parseConfig(body);
 
       // Update time of next write to the SD. It's OK if it's in the past as
       // in this case it will be done at the next opportunity.
+      int newLoggingInterval = pump_on ? cfg.loggingIntervalWithPump : cfg.loggingInterval;
       long last_write_to_sd = millis() - oldLoggingInterval * 60 * 1000;
-      next_write_to_sd = last_write_to_sd + cfg.loggingInterval * 60 * 1000;
+      next_write_to_sd = last_write_to_sd + newLoggingInterval * 60 * 1000;
       long last_write_to_sd_monthly = millis() - oldLoggingIntervalMonthly * 60 * 1000;
       next_write_to_sd_monthly = last_write_to_sd_monthly + cfg.loggingIntervalMonthly * 60 * 1000;
 
