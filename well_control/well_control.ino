@@ -1619,6 +1619,17 @@ static bool isTodaysCsvPath(const char* path){
   return (strcasecmp(path, today) == 0);
 }
 
+static bool isThisMonthsCsvPath(const char* path){
+  RTCTime t = getCorrectedRTCTime();
+
+  char thismonth[32];
+  snprintf(thismonth, sizeof(thismonth), "%04d/%02d/MONTH.CSV",
+           t.getYear(), Month2int(t.getMonth()));
+
+  return (strcasecmp(path, thismonth) == 0);
+}
+
+
 static const char* getContentType(const char *name, bool &cacheable)
 {
   const char *ext = strrchr(name, '.');
@@ -1696,6 +1707,9 @@ static void show_file(WiFiClient client, const char *name)
         // Special case: today's CSV should NOT be cached
         const char *ext = strrchr(name, '.');
         if (ext && strcasecmp(ext+1, "csv") == 0 && isTodaysCsvPath(name)) {
+          cacheable = false;
+        }
+        if (ext && strcasecmp(ext+1, "csv") == 0 && isThisMonthsCsvPath(name)) {
           cacheable = false;
         }
 
@@ -2477,8 +2491,6 @@ void loop() {
   }
 
 
-
-
   // When is the next measurement?
   long delta_sd = next_write_to_sd - millis();
   long delta_sd_monthly = next_write_to_sd_monthly - millis();
@@ -2491,7 +2503,6 @@ void loop() {
   if (display_on || millis() - last_web_busy < 10 * 1000) {
     next_measurement_time = millis() + 1000;
   }
-
 
   // Turn off power if it makes sense
   long delta_off = millis() + 2 * SUPPLY_24V_TIME_MS + MEASUREMENT_SLACK_MS + MEASUREMENT_TIME_MS - next_measurement_time;
