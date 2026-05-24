@@ -841,7 +841,7 @@ static void write_to_sd(bool is_monthly)
           );
     SD.mkdir(filename);
 
-    if (is_monthly) {
+    if (!is_monthly) {
       // Daily CSV; e.g. /2026/05/23.CSV
       sprintf(filename, "/%4d/%02d/%02d.CSV",
             currentTime.getYear(),
@@ -2620,8 +2620,6 @@ void loop() {
         write_to_sd(/* is_monthly */ true);
         next_write_to_sd_monthly = millis() + cfg.loggingIntervalMonthly * 60 * 1000;
       }
-
-
     }
 
     // Update the on-display chart
