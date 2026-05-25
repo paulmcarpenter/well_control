@@ -11,6 +11,7 @@
 #include <EEPROM.h>
 #include <BH1750.h>           // light sensor
 #include "git_version.h"      // Use build.sh to make sure this is correct
+#include <Adafruit_ADS1X15.h>
 
 // #define USE_MATRIX
 #include "matrix_display.h"
@@ -60,6 +61,9 @@ long end_setup_time = 0;
 WiFiUDP udp;
 MDNS mdns(udp);
 
+Adafruit_ADS1115 ads;
+
+
 // Display size
 #define SCREEN_WIDTH 128
 #define SCREEN_HEIGHT 64
@@ -89,6 +93,10 @@ const float DEPTH_MAX_M = 5.0;
 const float ADC_REF_V = 4.899; // when running from 24V PSU
 const int ADC_BITS = 12;
 const int ADC_MAX = (1 << ADC_BITS) - 1;
+
+// ADS1115
+// ADS1115 GAIN_TWOTHIRDS = ±6.144 V
+const float ADS_LSB_V = 0.0001875;
 
 // Fault threshold: normal full scale is 20 mA -> 4.40 V with 220 Ω.
 // 4.5 V is slightly above expected full scale.
@@ -462,6 +470,37 @@ void setup() {
   Wire.setClock(50000);
   Wire.setWireTimeout(5000);   // in us: prevent lockups
 
+// Test ADS1115
+
+  // Use higher resolution than the Arduino default.
+  analogReadResolution(ADC_BITS);
+  ads.setGain(GAIN_TWOTHIRDS);  // ±6.144 V
+  ads.setDataRate(RATE_ADS1115_128SPS);
+  digitalWrite(SENSOR_ENABLE_PIN, LOW); // sensor power on
+#if 1
+  Serial.println("Hello");
+
+  if (!ads.begin()) {
+    Serial.println("ADS1115 not found");
+    while (1) delay(1000);
+  }
+
+  while(true) {
+      float raw = analogRead(SENSOR_ADC_PIN);
+      Serial.print("raw: ");
+      Serial.println(raw);
+      float instant_voltage_internal = raw * ADC_REF_V / ADC_MAX;
+      float instant_voltage_ADS1115 = ads.readADC_SingleEnded(0) * ADS_LSB_V;
+      Serial.print("Voltage internal: ");
+      Serial.print(instant_voltage_internal);
+      Serial.print(" ADS1115: ");
+      Serial.println(instant_voltage_ADS1115);
+      delay(500);
+  }
+
+  Serial.println("Hello 2");
+  #endif
+
   Serial.print("Commit ID: 0x");
   Serial.println(GIT_COMMIT_ID, HEX);
 
@@ -487,9 +526,6 @@ void setup() {
   }
 
   Serial.println("SD initialization done.");
-
-  // Use higher resolution than the Arduino default.
-  analogReadResolution(ADC_BITS);
 
 pinMode(PUMP_PIN, INPUT);
 
