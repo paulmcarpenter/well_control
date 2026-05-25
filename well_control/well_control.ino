@@ -106,8 +106,8 @@ const int SUPPLY_24V_TIME_MS = 1000;   // Time for 24V supply to stabilise befor
 const int MEASUREMENT_TIME_MS = 500;   // Time over which to take a measurement
 const int MEASUREMENT_TIME_MS_SETUP = 250;   // Time over which to take a measurement
 const int MEASUREMENT_SLACK_MS = 1000; // Time to ensure we get at least one measurement 
-long sum_adc_values = 0;
-int num_adc_values = 0;
+float sum_adc_voltages = 0;
+int num_adc_voltages = 0;
 long measurement_start_time = 0;
 bool supply_24v_on = false;
 long supply_24v_on_time = 0;
@@ -431,13 +431,15 @@ float readAdcVoltage(int readTime_ms) {
 
   long long total = 0;
   for (int t = 0; t < readTime_ms; t++) {
-    total += analogRead(SENSOR_ADC_PIN);
+    // total += analogRead(SENSOR_ADC_PIN); // If using internal ADC
+    total += ads.readADC_SingleEnded(0) * ADS_LSB_V;
     delay(1);
   }
 
   float raw_avg = (float)total / readTime_ms;
 
-  return raw_avg * ADC_REF_V / ADC_MAX;
+  // return raw_avg * ADC_REF_V / ADC_MAX; // If using internal ADC
+  return raw_avg * ADS_LSB_V;
 }
 
 float get_water_depth()
@@ -470,36 +472,10 @@ void setup() {
   Wire.setClock(50000);
   Wire.setWireTimeout(5000);   // in us: prevent lockups
 
-// Test ADS1115
-
-  // Use higher resolution than the Arduino default.
+  // Internal ADC (if used): Use higher resolution than the Arduino default.
   analogReadResolution(ADC_BITS);
   ads.setGain(GAIN_TWOTHIRDS);  // ±6.144 V
   ads.setDataRate(RATE_ADS1115_128SPS);
-  digitalWrite(SENSOR_ENABLE_PIN, LOW); // sensor power on
-#if 1
-  Serial.println("Hello");
-
-  if (!ads.begin()) {
-    Serial.println("ADS1115 not found");
-    while (1) delay(1000);
-  }
-
-  while(true) {
-      float raw = analogRead(SENSOR_ADC_PIN);
-      Serial.print("raw: ");
-      Serial.println(raw);
-      float instant_voltage_internal = raw * ADC_REF_V / ADC_MAX;
-      float instant_voltage_ADS1115 = ads.readADC_SingleEnded(0) * ADS_LSB_V;
-      Serial.print("Voltage internal: ");
-      Serial.print(instant_voltage_internal);
-      Serial.print(" ADS1115: ");
-      Serial.println(instant_voltage_ADS1115);
-      delay(500);
-  }
-
-  Serial.println("Hello 2");
-  #endif
 
   Serial.print("Commit ID: 0x");
   Serial.println(GIT_COMMIT_ID, HEX);
@@ -526,6 +502,25 @@ void setup() {
   }
 
   Serial.println("SD initialization done.");
+
+  if (!ads.begin()) {
+    error("ADS1115 not found");
+  }
+
+#if 0
+  while(true) {
+      float raw = analogRead(SENSOR_ADC_PIN);
+      Serial.print("raw: ");
+      Serial.println(raw);
+      float instant_voltage_internal = raw * ADC_REF_V / ADC_MAX;
+      float instant_voltage_ADS1115 = ads.readADC_SingleEnded(0) * ADS_LSB_V;
+      Serial.print("Voltage internal: ");
+      Serial.print(instant_voltage_internal);
+      Serial.print(" ADS1115: ");
+      Serial.println(instant_voltage_ADS1115);
+      delay(500);
+  }
+  #endif
 
 pinMode(PUMP_PIN, INPUT);
 
@@ -2569,8 +2564,8 @@ void loop() {
     }
 
     if (supply_24v_on) {
-      float raw = analogRead(SENSOR_ADC_PIN);
-      float instant_voltage = raw * ADC_REF_V / ADC_MAX;
+      // float instant_voltage = analogRead(SENSOR_ADC_PIN) * ADC_REF_V / ADC_MAX;  // If using internal ADC
+      float instant_voltage = ads.readADC_SingleEnded(0) * ADS_LSB_V;
       if (instant_voltage > ADC_OVERVOLTAGE_LIMIT) {
           digitalWrite(SENSOR_ENABLE_PIN, HIGH); // sensor power off
           Serial.println("Overvoltage");
@@ -2594,13 +2589,13 @@ void loop() {
 
           if (measurement_start_time == 0) {
             measurement_start_time = millis();
-            sum_adc_values = 0;
-            num_adc_values = 0;
+            sum_adc_voltages = 0;
+            num_adc_voltages = 0;
           }
   
           // Supply is on and stabilized
-          sum_adc_values += raw;
-          num_adc_values ++;
+          sum_adc_voltages += instant_voltage;
+          num_adc_voltages ++;
       }
     }
 
@@ -2608,8 +2603,8 @@ void loop() {
     int actual_measurement_time = in_setup_mode ? MEASUREMENT_TIME_MS_SETUP : MEASUREMENT_TIME_MS;
     if (delta >= actual_measurement_time) {
 
-      float raw_avg = num_adc_values > 0 ? sum_adc_values / num_adc_values : 0;
-      float voltage = raw_avg * ADC_REF_V / ADC_MAX;
+      float voltage = num_adc_voltages > 0 ? sum_adc_voltages / num_adc_voltages : 0;
+
       float current_mA = voltage / SHUNT_OHMS * 1000.0;
       water_depth =  (current_mA - SENSOR_MIN_MA) * DEPTH_MAX_M / (SENSOR_MAX_MA - SENSOR_MIN_MA);
 
