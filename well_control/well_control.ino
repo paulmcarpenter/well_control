@@ -1948,7 +1948,7 @@ static void show_series_json(WiFiClient &client, const char *pathCsv, int maxPoi
     auto floatOrNullAndComma = [&](float val) {
       int n;
       if (isfinite(val)) {
-        n = snprintf(p, m, "%.2f,", val);
+        n = snprintf(p, m, "%.4f,", val);
       } else {
         n = snprintf(p, m, "null,");
       }
