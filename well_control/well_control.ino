@@ -850,7 +850,7 @@ static void write_boot_log(const char *desc)
               currentTime.getHour(),
               currentTime.getMinutes(),
               currentTime.getSeconds(),
-              GIT_VERSION,
+              GIT_COMMIT_ID,
               GIT_DIRTY ? " dirty" : "");
     File f = SD.open("BOOT.LOG", FILE_WRITE);
     f.println(buf);
