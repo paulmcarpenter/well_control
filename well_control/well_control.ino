@@ -19,7 +19,7 @@
 #include "UnoR4Watchdog.h"
 
 #define ALLOW_DELETE_VIA_WEB     // POST /delete?file will delete from SD
-// #define USE_WATCHDOG
+#define USE_WATCHDOG
 
 UnoR4Watchdog Watchdog;
 
