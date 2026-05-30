@@ -227,8 +227,11 @@ function bounds(series) {
     xmin=Math.min(xmin,p.x); xmax=Math.max(xmax,p.x);
     ymin=Math.min(ymin,p.y); ymax=Math.max(ymax,p.y);
   }
-  if (!(xmax>xmin)) { xmin=0; xmax=1; }
-  if (!(ymax>ymin)) { ymin=0; ymax=1; }
+  if (!(xmax>=xmin)) { xmin=0; xmax=1; }
+  if (!(ymax>=ymin)) { ymin=0; ymax=1; }
+  // Fixed y bounds
+  ymin = 0;
+  ymax = 4;
   return {xmin,xmax,ymin,ymax};
 }
 
