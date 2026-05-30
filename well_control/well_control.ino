@@ -842,14 +842,16 @@ static void write_boot_log(const char *desc)
 {
     RTCTime currentTime = getCorrectedRTCTime(); 
     char buf[128];
-    sprintf(buf, "%s: %4d-%02d-%02d at %02d:%02d:%02d",
+    sprintf(buf, "%s: %4d-%02d-%02d at %02d:%02d:%02d version: %08x%s",
               desc,
               currentTime.getYear(),
               Month2int(currentTime.getMonth()),
               currentTime.getDayOfMonth(),
               currentTime.getHour(),
               currentTime.getMinutes(),
-              currentTime.getSeconds());
+              currentTime.getSeconds(),
+              GIT_VERSION,
+              GIT_DIRTY ? " dirty" : "");
     File f = SD.open("BOOT.LOG", FILE_WRITE);
     f.println(buf);
     f.close();       
