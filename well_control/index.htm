@@ -21,9 +21,26 @@
 <span class='pill muted' id='net'>Update: —</span>
   <span class="pill">Charts: <span id="chartFile">Today ⟳</span></span>
   <a class="pill" id="todayBtn" href="#" onclick="setSelectedLog(null); return false;">←  Today</a>
+  <a class="pill" id ="boundsBtn" href="#" onclick="toggleBoundsMode(); return false;">Y: Fixed</a>
 </div>
 
 <script>
+
+let fixedYBounds = true; // Start with fixed 0..4 m bounds
+
+function updateBoundsButton() {
+  const b = document.getElementById('boundsBtn');
+  if (b) b.textContent = fixedYBounds ? 'Y: Fixed' : 'Y: Auto';
+}
+
+function toggleBoundsMode() {
+  fixedYBounds = !fixedYBounds;
+  updateBoundsButton();
+
+  // Redraw current charts using the same currently selected data.
+  // Use whichever redraw function your page already uses.
+  refreshCharts();
+}
 
 window.hw = { hasFan: true, hasDehumidifier: true };
 window.configReady = (async function(){
@@ -229,9 +246,12 @@ function bounds(series) {
   }
   if (!(xmax>=xmin)) { xmin=0; xmax=1; }
   if (!(ymax>=ymin)) { ymin=0; ymax=1; }
+
+  if (fixedYBounds) {
   // Fixed y bounds
-  ymin = 0;
-  ymax = 4;
+	  ymin = 0;
+	  ymax = 4;
+  }
   return {xmin,xmax,ymin,ymax};
 }
 
@@ -474,6 +494,7 @@ if (p) {
     if (el) el.textContent = labelFromPath(p) + " 📈 ";
 }
 updateTodayButton();
+updateBoundsButton();
 
 function labelFromPath(path){
   const m = path && path.match(/^\/(\d{4})\/(\d{2})\/(\d{2})\.CSV$/i);
@@ -515,6 +536,7 @@ function setSelectedLog(path){
 	}
 
 	updateTodayButton();
+	updateBoundsButton();
   refreshCharts(); // redraw immediately
 }
 
