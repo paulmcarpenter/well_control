@@ -268,8 +268,15 @@ function drawAxes(g, W, H, padXleft, padXright, padYtop, padYbot, xmin, xmax, ym
   // y labels (min/max)
   g.font = axisFont;
   g.fillStyle = axisColor;
-  g.fillText(ymax.toFixed(1), 30, padYtop+10);
-  g.fillText(ymin.toFixed(1), 30, H-padYbot);
+  let precision = 2;
+  if (ymax - ymin < 0.02) {
+	  precision = 3;
+  }
+  if (fixedYBounds) {
+	precision = 1;
+  }
+  g.fillText(ymax.toFixed(precision), 30, padYtop+10);
+  g.fillText(ymin.toFixed(precision), 30, H-padYbot);
 }
 
 function drawLegendRow(g, W, y, items){
