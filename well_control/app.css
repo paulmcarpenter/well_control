@@ -12,11 +12,11 @@ border-radius:14px;padding:14px;box-shadow:0 8px 26px rgba(0,0,0,.25);}
 .v{font-size:34px;font-weight:800;margin-top:6px;line-height:1.05;}
 .sub{margin-top:8px;opacity:.85;font-size:14px;}
 .pill{display:inline-block;padding:6px 10px;border-radius:999px;font-size:13px;font-weight:700;
+background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);}
 .pill.selected{
   outline: 2px solid rgba(255,255,255,0.85);
   box-shadow: 0 0 0 2px rgba(0,0,0,0.25) inset;
 }
-background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);}
 .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;}
 a{color:#b7c6ff;text-decoration:none;} a:hover{text-decoration:underline;}
 .btn{display:inline-block;padding:10px 12px;border-radius:12px;

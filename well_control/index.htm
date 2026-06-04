@@ -83,8 +83,8 @@ let resolveFirstStatus;
 const firstStatusPromise = new Promise((resolve) => { resolveFirstStatus = resolve; });
 // If status fails forever, this stays pending (fine).
 
-const chartFont = "24px " + getComputedStyle(document.body).fontFamily;
-const axisFont = "18px " + getComputedStyle(document.body).fontFamily;
+const chartFont = "14px " + getComputedStyle(document.body).fontFamily;
+const axisFont = "11px " + getComputedStyle(document.body).fontFamily;
 
 function csvPathFromStatusTime(isoLike){
   // isoLike: "2026-03-04T23:09:59"
@@ -260,7 +260,7 @@ function drawAxes(g, W, H, padXleft, padXright, padYtop, padYbot, xmin, xmax, ym
   g.strokeStyle = "white";
   g.fillStyle = axisColor;
   g.font = chartFont;
-  g.fillText(title, 30, padYtop-20);
+  g.fillText(title, 30, padYtop-10);
 
   // plot box
   g.strokeRect(padXleft, padYtop, W-padXleft-padXright, H-padYtop-padYbot);
@@ -275,8 +275,8 @@ function drawAxes(g, W, H, padXleft, padXright, padYtop, padYbot, xmin, xmax, ym
   if (fixedYBounds) {
 	precision = 1;
   }
-  g.fillText(ymax.toFixed(precision), 30, padYtop+10);
-  g.fillText(ymin.toFixed(precision), 30, H-padYbot);
+  g.fillText(ymax.toFixed(precision), 20, padYtop+10);
+  g.fillText(ymin.toFixed(precision), 20, H-padYbot);
 }
 
 function drawLegendRow(g, W, y, items){
@@ -324,14 +324,13 @@ function drawLegendRow(g, W, y, items){
   }
 }
 
-function drawLines(canvas, title, seriesList,isMonthly) {
+function drawLines(canvas, title, seriesList,isMonthly, W, H) {
   const g = canvas.getContext("2d");
-  const W = canvas.width, H = canvas.height;
   // const pad = 35;
-  const padXleft = 75;
-  const padXright = 28;
-  const padYtop = 70;
-  const padYbot = 40;
+  const padXleft = 45;
+  const padXright = 18;
+  const padYtop = 34;
+  const padYbot = 24;
 
   // global bounds across all series
   let all = [];
@@ -371,11 +370,11 @@ function drawLines(canvas, title, seriesList,isMonthly) {
 	}
   }
 
-  drawLegendRow(g, W, padYtop-20, seriesList);
+  drawLegendRow(g, W, padYtop-10, seriesList);
 
-  let rpad = 40;
+  let rpad = 25;
   if (isMonthly) {
-	rpad = 70;
+	rpad = 35;
   }
   g.fillStyle = axisColor;
   g.font = axisFont;
@@ -405,14 +404,13 @@ function computeOnPct(pts){
   };
 }
 
-function drawOnOff(canvas, title, pts, isMonthly) {
+function drawOnOff(canvas, title, pts, isMonthly, W, H) {
   // pts: {x, fan, dehum}
   const g = canvas.getContext("2d");
-  const W = canvas.width, H = canvas.height;
-  const padXleft = 75;
-  const padXright = 28;
-  const padYtop = 70;
-  const padYbot = 40;
+  const padXleft = 45;
+  const padXright = 18;
+  const padYtop = 34;
+  const padYbot = 24;
 
   let xmin=Infinity, xmax=-Infinity;
   for (const p of pts) { xmin=Math.min(xmin,p.x); xmax=Math.max(xmax,p.x); }
@@ -426,7 +424,7 @@ function drawOnOff(canvas, title, pts, isMonthly) {
   g.strokeStyle = "white";
   g.fillStyle = axisColor;
   g.font = chartFont;
-  g.fillText(title, 30, padYtop-20);
+  g.fillText(title, 30, padYtop-10);
   g.strokeRect(padXleft, padYtop, W-padXleft-padXright, H-padYtop-padYbot);
 
   // Two horizontal lanes
@@ -449,7 +447,7 @@ function drawOnOff(canvas, title, pts, isMonthly) {
   g.font = axisFont;
   g.fillStyle = axisColor;
   const v = (laneH-12)/2;
-  g.fillText("PUMP", 15, fanY0+10+v);
+  g.fillText("PUMP", 7, fanY0+10+v);
 
   function fmt(tmin) {
 	const d = Math.floor(tmin/60/24);
@@ -462,9 +460,9 @@ function drawOnOff(canvas, title, pts, isMonthly) {
 	}
   }
 
-  let rpad = 40;
+  let rpad = 25;
   if (isMonthly) {
-	rpad = 70;
+	rpad = 35;
   }
 
   g.fillStyle = axisColor;
@@ -476,18 +474,28 @@ function drawOnOff(canvas, title, pts, isMonthly) {
   const legend = [];
   legend.push({label:`Pump ${pct.pumpPct.toFixed(1)}%`, color:"#4caf50"});
 
-  drawLegendRow(g, W, padYtop-20, legend);
+  drawLegendRow(g, W, padYtop-10, legend);
 }
 
 function fitCanvasToCSS(canvas){
   const dpr = window.devicePixelRatio || 1;
   const r = canvas.getBoundingClientRect();
-  const w = Math.max(1, Math.round(r.width * dpr));
-  const h = Math.max(1, Math.round(r.height * dpr));
-  if (canvas.width !== w || canvas.height !== h){
-    canvas.width = w;
-    canvas.height = h;
+
+  const cssW = Math.max(1, Math.round(r.width));
+  const cssH = Math.max(1, Math.round(r.height));
+
+  const pixelW = Math.max(1, Math.round(cssW * dpr));
+  const pixelH = Math.max(1, Math.round(cssH * dpr));
+
+  if (canvas.width !== pixelW || canvas.height !== pixelH){
+    canvas.width = pixelW;
+    canvas.height = pixelH;
   }
+
+  const g = canvas.getContext("2d");
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  return { W: cssW, H: cssH };
 }
 
 let selectedLogPath = null;
@@ -609,18 +617,21 @@ async function loadCharts() {
   const c1 = document.getElementById("c1");
   const c2 = document.getElementById("c2");
   const c3 = document.getElementById("c3");
-  [ c0,c1,c2,c3 ].forEach(fitCanvasToCSS);
 
-  drawOnOff(c0, "PUMP ON/OFF (MONTHLY)", monthlyOnoff, true);
-  drawLines(c1, "DEPTH (MONTHLY)", [
-  {label:"Depth",  data:monthlyDepth,  color:"#4fc3f7"},   // blue
-], true);
+  const s0 = fitCanvasToCSS(c0);
+  const s1 = fitCanvasToCSS(c1);
+  const s2 = fitCanvasToCSS(c2);
+  const s3 = fitCanvasToCSS(c3);
 
-  drawOnOff(c2, "PUMP ON/OFF (DAILY)", dailyOnoff, false);
+drawOnOff(c0, "PUMP ON/OFF (MONTHLY)", monthlyOnoff, true, s0.W, s0.H);
+drawLines(c1, "DEPTH (MONTHLY)", [
+  {label:"Depth", data:monthlyDepth, color:"#4fc3f7"},
+], true, s1.W, s1.H);
 
-  drawLines(c3, "DEPTH (DAILY)", [
-  {label:"Depth",  data:dailyDepth,  color:"#4fc3f7"},   // blue
-], false);
+drawOnOff(c2, "PUMP ON/OFF (DAILY)", dailyOnoff, false, s2.W, s2.H);
+drawLines(c3, "DEPTH (DAILY)", [
+  {label:"Depth", data:dailyDepth, color:"#4fc3f7"},
+], false, s3.W, s3.H);
 
 }
 
